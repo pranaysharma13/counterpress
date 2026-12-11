@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
+import { BrowserRouter, Navigate, NavLink, Route, Routes } from 'react-router'
 import { apiRequest } from './api'
-import HedgeCalculator from './components/HedgeCalculator'
-import MarketMargin from './components/MarketMargin'
-import OddsConverter from './components/OddsConverter'
+import BetSlipPage from './pages/BetSlipPage'
+import CalculatorPage from './pages/CalculatorPage'
 
 type Health = 'checking' | 'ok' | 'down'
 
 export default function App() {
   const [health, setHealth] = useState<Health>('checking')
 
-  // Milestone 1 "hello": confirm the frontend can reach the backend.
+  // Confirm the frontend can reach the backend.
   useEffect(() => {
     apiRequest<{ status: string }>('/api/health')
       .then((r) => setHealth(r.status === 'ok' ? 'ok' : 'down'))
@@ -17,26 +17,36 @@ export default function App() {
   }, [])
 
   return (
-    <div className="app">
-      <header>
-        <div>
-          <h1>Counterpress</h1>
-          <p className="tagline">Soccer bet exposure analysis and hedge optimization</p>
-        </div>
-        <span className={`status ${health}`}>
-          {health === 'checking' && 'Checking backend…'}
-          {health === 'ok' && 'Backend connected'}
-          {health === 'down' && 'Backend offline'}
-        </span>
-      </header>
+    <BrowserRouter>
+      <div className="app">
+        <header>
+          <div>
+            <h1>Counterpress</h1>
+            <p className="tagline">Soccer bet exposure analysis and hedge optimization</p>
+          </div>
+          <span className={`status ${health}`}>
+            {health === 'checking' && 'Checking backend…'}
+            {health === 'ok' && 'Backend connected'}
+            {health === 'down' && 'Backend offline'}
+          </span>
+        </header>
 
-      <main>
-        <HedgeCalculator />
-        <OddsConverter />
-        <MarketMargin />
-      </main>
+        <nav className="tabs">
+          <NavLink to="/bets">Bet Slip</NavLink>
+          <NavLink to="/calculator">Calculator</NavLink>
+        </nav>
 
-      <footer>For learning and analysis. Hedging reduces risk, but it doesn't make a bet profitable.</footer>
-    </div>
+        <main>
+          <Routes>
+            <Route path="/" element={<Navigate to="/bets" replace />} />
+            <Route path="/bets" element={<BetSlipPage />} />
+            <Route path="/calculator" element={<CalculatorPage />} />
+            <Route path="*" element={<p className="empty">Page not found.</p>} />
+          </Routes>
+        </main>
+
+        <footer>For learning and analysis. Hedging reduces risk, but it doesn't make a bet profitable.</footer>
+      </div>
+    </BrowserRouter>
   )
 }

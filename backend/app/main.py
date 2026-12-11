@@ -10,14 +10,30 @@ added in Milestone 6) stay here on the server and are never sent to the
 browser.
 """
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
+from app.api.betslip import router as betslip_router
 from app.api.calculator import router as calculator_router
+from app.db import create_tables
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # Create any missing tables when the server starts.
+    # (Once the schema starts changing, we'll switch to proper migrations with Alembic.)
+    create_tables()
+    yield
+
 
 app = FastAPI(
     title="Counterpress API",
     description="Soccer bet exposure analysis and hedge optimization.",
-    version="0.1.0",
+    version="0.2.0",
+    lifespan=lifespan,
 )
 
 app.include_router(calculator_router)
+app.include_router(betslip_router)
