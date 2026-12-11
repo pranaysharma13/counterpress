@@ -1,0 +1,9 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+numpy>=2.0
+scipy>=1.14
+
+# testing
+pytest>=8.0
+httpx2>=2.13
+hypothesis>=6.100
