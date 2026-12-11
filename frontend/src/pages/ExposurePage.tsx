@@ -4,8 +4,9 @@ import ScenarioTable from '../components/exposure/ScenarioTable'
 import { money, signedMoney } from '../format'
 import { useResource } from '../useResource'
 
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`
+/** e.g. plural(1, 'match', 'matches') -> "1 match", plural(2, ...) -> "2 matches" */
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`
 }
 
 export default function ExposurePage() {
@@ -26,8 +27,8 @@ export default function ExposurePage() {
   const worst = data.worst_case ?? 0
   const best = data.best_case ?? 0
   const dimensions = [
-    data.matches.length > 0 && plural(data.matches.length, 'match'),
-    data.events.length > 0 && plural(data.events.length, 'custom event'),
+    data.matches.length > 0 && plural(data.matches.length, 'match', 'matches'),
+    data.events.length > 0 && plural(data.events.length, 'custom event', 'custom events'),
   ].filter(Boolean)
 
   return (
@@ -36,7 +37,7 @@ export default function ExposurePage() {
         <div className="tile">
           <dt>Open stake</dt>
           <dd>{money(data.open_stake)}</dd>
-          <dd className="tile-sub">{plural(data.open_bet_count, 'open bet')}</dd>
+          <dd className="tile-sub">{plural(data.open_bet_count, 'open bet', 'open bets')}</dd>
         </div>
         <div className="tile">
           <dt>Worst case</dt>
@@ -57,7 +58,7 @@ export default function ExposurePage() {
         <h2>Every way it can go</h2>
         <p className="hint">
           Each row is one outcome of the remaining matches and events, worst first. Scores that settle every bet
-          the same way are grouped into one row; hover a match cell to see which scores. Click ▸ to see each
+          the same way are grouped into one row; the small grey line under each match lists them. Click ▸ to see each
           bet&apos;s profit.
         </p>
         <ScenarioTable exposure={data} />

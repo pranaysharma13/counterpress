@@ -25,6 +25,13 @@ function describeMatchScenario(scenario: MatchScenario, legIds: number[], legs: 
     .join(' · ')
 }
 
+/** e.g. "0-0, 1-1" or "1-0, 2-0, 2-1, 3-0, 3-1 +16 more". Shown in the cell, so it works on touch screens. */
+function exampleScores(scenario: MatchScenario): string {
+  const examples = scenario.example_scores.map(([h, a]) => `${h}-${a}`).join(', ')
+  const more = scenario.score_count - scenario.example_scores.length
+  return more > 0 ? `${examples} +${more} more` : examples
+}
+
 /** e.g. "4 scores, e.g. 1-1, 2-2, 0-0" */
 function scoresTooltip(scenario: MatchScenario): string {
   const examples = scenario.example_scores.map(([h, a]) => `${h}-${a}`).join(', ')
@@ -100,6 +107,7 @@ export default function ScenarioTable({ exposure }: Props) {
                       return (
                         <td key={m.match_id} className="text-left" title={scoresTooltip(ms)}>
                           {describeMatchScenario(ms, m.leg_ids, legs)}
+                          <span className="cell-sub">{exampleScores(ms)}</span>
                         </td>
                       )
                     })}

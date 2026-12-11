@@ -638,3 +638,8 @@ button.link.expand {
   font-weight: 400;
   color: var(--muted);
 }
+.cell-sub {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
