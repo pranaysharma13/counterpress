@@ -87,7 +87,8 @@ class CustomEvent:
     match_label: str
     description: str
     leg_ids: tuple[int, ...]
-    result: YesNo | None  # None while nobody has said whether it happened
+    result: YesNo | None  # None while nobody has said whether it happened (or while conflicting)
+    conflicting: bool = False  # settled legs disagree: some say it happened, some say it didn't
 
 
 @dataclass(frozen=True)
@@ -146,7 +147,8 @@ def find_custom_events(bets: list[PortfolioBet] | tuple[PortfolioBet, ...]) -> l
 
     If any leg of an event has a result, the whole event has that result (it's one real-world
     thing, so it can't have happened for one bet and not another). If settled legs disagree,
-    that's bad data, and we say so instead of guessing.
+    the event is marked `conflicting` with no result. `compute_exposure` decides whether that
+    matters: only when an open bet depends on it.
     """
     groups: dict[EventKey, list[PortfolioLeg]] = {}
     for bet in bets:
@@ -158,12 +160,7 @@ def find_custom_events(bets: list[PortfolioBet] | tuple[PortfolioBet, ...]) -> l
     for key, legs in groups.items():
         first = legs[0]
         results = {leg.known.custom_result for leg in legs if leg.known.custom_result is not None}
-        if len(results) > 1:
-            raise ExposureError(
-                f'The custom event "{first.spec.description}" ({first.match_label}) is marked as both '
-                "happened and didn't happen on different bets. Set its result again on the Bet Slip "
-                "so every bet agrees."
-            )
+        conflicting = len(results) > 1
         events.append(
             CustomEvent(
                 key=key,
@@ -171,7 +168,8 @@ def find_custom_events(bets: list[PortfolioBet] | tuple[PortfolioBet, ...]) -> l
                 match_label=first.match_label,
                 description=first.spec.description or "",
                 leg_ids=tuple(sorted(leg.id for leg in legs)),
-                result=next(iter(results), None),
+                result=None if conflicting else next(iter(results), None),
+                conflicting=conflicting,
             )
         )
     return sorted(events, key=lambda e: (e.match_id, e.leg_ids[0]))
@@ -222,13 +220,18 @@ def compute_exposure(
     still open depends on settlement (a parlay with one lost leg is settled already).
     """
     all_events = find_custom_events(bets)
-    event_results = {e.key: e.result for e in all_events}
+    events_by_key = {e.key: e for e in all_events}
 
     def known_outcome(leg: PortfolioLeg) -> MatchOutcome:
         # A custom leg takes its event's result, which may come from another leg of the event.
         if leg.spec.market != "custom":
             return leg.known
-        return replace(leg.known, custom_result=event_results[event_key(leg.match_id, leg.spec.description)])
+        event = events_by_key[event_key(leg.match_id, leg.spec.description)]
+        if event.conflicting:
+            # No single answer for the event, so each leg keeps its own result. That's only
+            # used to find out whether its bet is open; if it is, we raise below.
+            return leg.known
+        return replace(leg.known, custom_result=event.result)
 
     # What every leg is already known to be (None = still uncertain).
     fixed: dict[int, LegResult | None] = {
@@ -239,12 +242,23 @@ def compute_exposure(
         bet for bet in bets
         if bet_payout(bet.stake_cents / 100, [(leg.spec.odds, fixed[leg.id]) for leg in bet.legs]) is None
     )
+    open_leg_ids = {leg.id for bet in open_bets for leg in bet.legs}
+
+    # A conflict only matters if an open bet has a leg on that event. Old conflicts
+    # between settled bets can't change the exposure, so they're ignored.
+    for e in all_events:
+        if e.conflicting and any(i in open_leg_ids for i in e.leg_ids):
+            raise ExposureError(
+                f'The custom event "{e.description}" ({e.match_label}) is marked as both '
+                "happened and didn't happen on different bets. Set its result again on the Bet Slip "
+                "so every bet agrees."
+            )
+
     open_stake_cents = sum(bet.stake_cents for bet in open_bets)
     if not open_bets:
         return Exposure((), 0, None, None, 0, (), (), (), max_goals)
 
     # --- the uncertain dimensions -------------------------------------------------
-    open_leg_ids = {leg.id for bet in open_bets for leg in bet.legs}
 
     score_legs_by_match: dict[int, list[PortfolioLeg]] = {}
     labels: dict[int, str] = {}
@@ -262,7 +276,7 @@ def compute_exposure(
     events = tuple(
         replace(e, leg_ids=tuple(i for i in e.leg_ids if i in open_leg_ids))
         for e in all_events
-        if e.result is None and any(i in open_leg_ids for i in e.leg_ids)
+        if e.result is None and not e.conflicting and any(i in open_leg_ids for i in e.leg_ids)
     )
 
     # Count before building anything, so a huge table fails fast instead of hanging.

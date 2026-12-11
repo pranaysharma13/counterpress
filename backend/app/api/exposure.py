@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.betslip import leg_spec
+from app.api.common import leg_outcome, leg_spec
 from app.core import portfolio, settlement
 from app.core.hedge import round_money
 from app.db import get_db
@@ -102,11 +102,7 @@ def _portfolio_bet(bet: Bet) -> portfolio.PortfolioBet:
                 match_id=leg.match_id,
                 match_label=leg.match.label,
                 spec=leg_spec(leg),
-                known=settlement.MatchOutcome(
-                    home_goals=leg.match.home_goals,
-                    away_goals=leg.match.away_goals,
-                    custom_result=leg.custom_result,  # type: ignore[arg-type]
-                ),
+                known=leg_outcome(leg),
             )
             for leg in bet.legs
         ),

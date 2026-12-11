@@ -119,11 +119,30 @@ def test_one_settled_leg_settles_the_whole_event():
     assert e.bets == () and e.events == ()
 
 
-def test_conflicting_event_results_raise():
-    a = bet(pleg(match_id=7, market="custom", selection="yes", description="Pen", custom_result="yes"))
-    b = bet(pleg(match_id=7, market="custom", selection="yes", description="PEN", custom_result="no"))
+def test_conflict_on_an_open_bet_raises():
+    settled = bet(pleg(match_id=7, market="custom", selection="yes", description="Pen", custom_result="yes"))
+    # This parlay's custom leg says "no" happened (so it won) and it still has an open leg.
+    still_open = bet(pleg(match_id=7, market="custom", selection="no", description="PEN", custom_result="no"),
+                     pleg(match_id=8))
     with pytest.raises(ExposureError, match=r'"Pen" \(Match 7\)'):
-        compute_exposure([a, b])
+        compute_exposure([settled, still_open])
+
+
+def test_conflict_between_settled_bets_is_ignored():
+    won = bet(pleg(match_id=7, market="custom", selection="yes", description="Pen", custom_result="yes"))
+    lost = bet(pleg(match_id=7, market="custom", selection="yes", description="PEN", custom_result="no"))
+    unrelated = bet(pleg(match_id=8, odds=2.5))
+    e = compute_exposure([won, lost, unrelated])
+    assert [b.id for b in e.bets] == [unrelated.id]
+    assert e.events == ()
+    assert totals(e) == [-10.0, 15.0]
+
+
+def test_find_custom_events_marks_conflicts():
+    a = bet(pleg(market="custom", selection="yes", description="Pen", custom_result="yes"))
+    b = bet(pleg(market="custom", selection="yes", description="pen", custom_result="no"))
+    [event] = find_custom_events([a, b])
+    assert event.conflicting and event.result is None
 
 
 def test_find_custom_events_takes_any_settled_result():
@@ -225,16 +244,19 @@ def brute_force_totals(bets: list[PortfolioBet], max_goals: int) -> list[int]:
     def key(leg):
         return (leg.match_id, (leg.spec.description or "").strip().casefold())
 
-    # Event results: any settled leg settles its whole event.
-    settled: dict = {}
+    # Event results: any settled leg settles its whole event, unless settled legs disagree.
+    seen: dict = {}
     for b in bets:
         for leg in b.legs:
             if leg.spec.market == "custom" and leg.known.custom_result is not None:
-                if settled.setdefault(key(leg), leg.known.custom_result) != leg.known.custom_result:
-                    raise Conflict
+                seen.setdefault(key(leg), set()).add(leg.known.custom_result)
+    settled = {k: next(iter(r)) for k, r in seen.items() if len(r) == 1}
+    conflicted = {k for k, r in seen.items() if len(r) > 1}
 
     def result(leg, score, events):
         if leg.spec.market == "custom":
+            if key(leg) in conflicted:  # no single answer: the leg keeps its own result
+                return settle_leg(leg.spec, leg.known)
             return settle_leg(leg.spec, MatchOutcome(custom_result=settled.get(key(leg), events.get(key(leg)))))
         home, away = score.get(leg.match_id, (leg.known.home_goals, leg.known.away_goals))
         return settle_leg(leg.spec, MatchOutcome(home_goals=home, away_goals=away))
@@ -243,6 +265,8 @@ def brute_force_totals(bets: list[PortfolioBet], max_goals: int) -> list[int]:
         return bet_payout(b.stake_cents / 100, [(leg.spec.odds, result(leg, score, events)) for leg in b.legs])
 
     open_bets = [b for b in bets if payout(b, {}, {}) is None]
+    if any(key(leg) in conflicted for b in open_bets for leg in b.legs if leg.spec.market == "custom"):
+        raise Conflict  # only a conflict an open bet depends on is an error
     open_matches = sorted({leg.match_id for b in open_bets for leg in b.legs
                            if leg.spec.market != "custom" and not leg.known.has_score})
     open_events = sorted({key(leg) for b in open_bets for leg in b.legs

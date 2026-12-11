@@ -84,23 +84,43 @@ def test_shared_custom_event_is_one_column(client):
     assert [(s["events"], s["total"]) for s in data["scenarios"]] == [(["no"], -5.0), (["yes"], 10.0)]
 
 
-def test_conflicting_event_results_are_422(client):
-    m = add_match(client)
-    a = add_bet(client, [custom(m["id"], "Pen")])
-    b = add_bet(client, [custom(m["id"], "Pen")])
-    # Setting results through the API keeps an event consistent (see test_betslip_api),
-    # so put the conflict straight into the database, the way older data could have it.
-    client.put(f"/api/legs/{a['legs'][0]['id']}/custom-result", json={"result": "yes"})
+def set_custom_result_in_db(leg_id, result):
+    """Write one leg's result directly, skipping the API (which keeps whole events in step).
+    That's the only way to create the conflicting data that older rows could contain."""
     sessions = app.dependency_overrides[get_db]()  # the test database's session generator
     db = next(sessions)
-    db.get(Leg, b["legs"][0]["id"]).custom_result = "no"
+    db.get(Leg, leg_id).custom_result = result
     db.commit()
     sessions.close()  # runs the generator's `finally`, which closes the session
+
+
+def test_conflict_on_an_open_bet_is_422(client):
+    m = add_match(client)
+    other = add_match(client, "Liverpool", "Everton")
+    a = add_bet(client, [custom(m["id"], "Pen")])
+    b = add_bet(client, [custom(m["id"], "Pen"), leg(other["id"])])  # parlay, other leg still open
+    set_custom_result_in_db(a["legs"][0]["id"], "no")   # a: lost, settled
+    set_custom_result_in_db(b["legs"][0]["id"], "yes")  # b: custom leg won, bet still open
 
     r = client.get("/api/exposure")
     assert r.status_code == 422
     assert '"Pen"' in r.json()["detail"]
     assert "Arsenal vs Chelsea" in r.json()["detail"]
+
+
+def test_conflict_between_settled_bets_is_ignored(client):
+    m = add_match(client)
+    other = add_match(client, "Liverpool", "Everton")
+    a = add_bet(client, [custom(m["id"], "Pen")])
+    b = add_bet(client, [custom(m["id"], "Pen")])
+    add_bet(client, [leg(other["id"])], stake=20)
+    set_custom_result_in_db(a["legs"][0]["id"], "yes")  # a: won
+    set_custom_result_in_db(b["legs"][0]["id"], "no")   # b: lost
+
+    data = exposure(client)
+    assert data["open_bet_count"] == 1
+    assert data["open_stake"] == 20.0
+    assert data["events"] == []
 
 
 def test_scenario_cap_is_422(client):

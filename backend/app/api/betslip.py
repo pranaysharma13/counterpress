@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.calculator import OddsInput
+from app.api.common import leg_outcome, leg_spec
 from app.core import odds as odds_math
 from app.core import portfolio, settlement
 from app.core.hedge import round_money
@@ -142,28 +143,13 @@ def _match_out(m: Match, leg_count: int) -> MatchOut:
     )
 
 
-def leg_spec(leg: Leg) -> settlement.LegSpec:
-    return settlement.LegSpec(
-        market=leg.market,  # type: ignore[arg-type]  (validated when saved)
-        selection=leg.selection,
-        odds=leg.odds_decimal,
-        line=leg.line,
-        description=leg.description,
-    )
-
-
 def _bet_out(bet: Bet) -> BetOut:
     stake = bet.stake_cents / 100
     legs_out: list[LegOut] = []
     results: list[tuple[float, settlement.LegResult | None]] = []
 
     for leg in bet.legs:
-        outcome = settlement.MatchOutcome(
-            home_goals=leg.match.home_goals,
-            away_goals=leg.match.away_goals,
-            custom_result=leg.custom_result,  # type: ignore[arg-type]
-        )
-        result = settlement.settle_leg(leg_spec(leg), outcome)
+        result = settlement.settle_leg(leg_spec(leg), leg_outcome(leg))
         results.append((leg.odds_decimal, result))
         legs_out.append(
             LegOut(
