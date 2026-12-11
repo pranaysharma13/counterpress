@@ -551,3 +551,90 @@ fieldset.leg legend {
     grid-column: auto;
   }
 }
+
+/* --- Exposure ------------------------------------------------------------------- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0 0 20px;
+}
+.tile {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+}
+.tile dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.tile dd {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Wide tables scroll sideways instead of squashing the columns. */
+.table-scroll {
+  overflow-x: auto;
+}
+.scenario-table th,
+.scenario-table td {
+  vertical-align: top;
+}
+.scenario-table th.text-left,
+.scenario-table td.text-left {
+  text-align: left;
+}
+.scenario-table td.text-left[title] {
+  cursor: help;
+}
+.scenario-table td:last-child {
+  white-space: nowrap;
+}
+.th-sub {
+  display: block;
+  font-weight: 400;
+}
+.scenario-row.open > td {
+  border-bottom-color: transparent;
+}
+button.link.expand {
+  font-size: 1rem;
+  line-height: 1;
+}
+.scenario-detail > td {
+  background: var(--bg);
+  padding: 4px 12px 12px;
+}
+.scenario-detail table {
+  margin-top: 0;
+}
+.scenario-detail td,
+.scenario-detail th {
+  border-bottom-color: var(--border);
+  font-size: 0.9rem;
+}
+.table-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+@media (max-width: 760px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.tile dd.tile-sub {
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--muted);
+}

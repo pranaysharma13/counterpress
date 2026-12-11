@@ -102,6 +102,68 @@ export interface BetIn {
   legs: LegIn[]
 }
 
+// --- Exposure ------------------------------------------------------------------
+
+export interface ExposureLeg {
+  id: number
+  match_id: number
+  match_label: string
+  home_team: string
+  away_team: string
+  market: Market
+  selection: string
+  line: number | null
+  description: string | null
+}
+
+export interface ExposureBet {
+  id: number
+  stake: number
+  legs: ExposureLeg[]
+}
+
+/** A group of scores that settle every open leg on the match the same way. */
+export interface MatchScenario {
+  leg_results: Record<string, LegResult> // leg id (as a string, it's a JSON key) -> result
+  score_count: number
+  example_scores: [number, number][]
+}
+
+export interface UncertainMatch {
+  match_id: number
+  label: string
+  leg_ids: number[]
+  scenarios: MatchScenario[]
+}
+
+export interface CustomEvent {
+  key: string
+  match_id: number
+  match_label: string
+  description: string
+  leg_ids: number[]
+}
+
+export interface Scenario {
+  match_scenarios: number[] // index into matches[i].scenarios
+  events: YesNo[] // one per event, same order as Exposure.events
+  bet_profits: number[] // one per bet, same order as Exposure.bets
+  total: number
+}
+
+export interface Exposure {
+  open_bet_count: number
+  open_stake: number
+  worst_case: number | null
+  best_case: number | null
+  scenario_count: number
+  max_goals_per_team: number
+  bets: ExposureBet[]
+  matches: UncertainMatch[]
+  events: CustomEvent[]
+  scenarios: Scenario[] // worst first
+}
+
 // --- Fetch helpers --------------------------------------------------------------
 
 /** GET when `body` is undefined, otherwise POST it as JSON. Throws an Error with a readable message. */
