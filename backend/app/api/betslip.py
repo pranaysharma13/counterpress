@@ -12,8 +12,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.calculator import OddsInput
+from app.api.common import leg_outcome, leg_spec
 from app.core import odds as odds_math
-from app.core import settlement
+from app.core import portfolio, settlement
 from app.core.hedge import round_money
 from app.db import get_db
 from app.models import Bet, Leg, Match
@@ -142,28 +143,13 @@ def _match_out(m: Match, leg_count: int) -> MatchOut:
     )
 
 
-def _leg_spec(leg: Leg) -> settlement.LegSpec:
-    return settlement.LegSpec(
-        market=leg.market,  # type: ignore[arg-type]  (validated when saved)
-        selection=leg.selection,
-        odds=leg.odds_decimal,
-        line=leg.line,
-        description=leg.description,
-    )
-
-
 def _bet_out(bet: Bet) -> BetOut:
     stake = bet.stake_cents / 100
     legs_out: list[LegOut] = []
     results: list[tuple[float, settlement.LegResult | None]] = []
 
     for leg in bet.legs:
-        outcome = settlement.MatchOutcome(
-            home_goals=leg.match.home_goals,
-            away_goals=leg.match.away_goals,
-            custom_result=leg.custom_result,  # type: ignore[arg-type]
-        )
-        result = settlement.settle_leg(_leg_spec(leg), outcome)
+        result = settlement.settle_leg(leg_spec(leg), leg_outcome(leg))
         results.append((leg.odds_decimal, result))
         legs_out.append(
             LegOut(
@@ -356,13 +342,22 @@ def delete_bet(bet_id: int, db: Session = Depends(get_db)) -> Response:
 
 @router.put("/legs/{leg_id}/custom-result", response_model=BetOut)
 def set_custom_result(leg_id: int, body: CustomResultIn, db: Session = Depends(get_db)) -> BetOut:
-    """Settle a custom yes/no leg (or clear it with null)."""
+    """Settle a custom yes/no leg (or clear it with null).
+
+    Custom legs on the same match with the same description are one real-world event, so
+    the result is applied to every one of them, in every bet. Returns this leg's bet.
+    """
     leg = db.get(Leg, leg_id)
     if leg is None:
         raise HTTPException(status_code=404, detail="Leg not found.")
     if leg.market != "custom":
         raise HTTPException(status_code=422, detail="Only custom legs are settled by hand. Set the match score instead.")
-    leg.custom_result = body.result
+    key = portfolio.event_key(leg.match_id, leg.description)
+    custom_legs = db.scalars(select(Leg).where(Leg.match_id == leg.match_id, Leg.market == "custom")).all()
+    for other in custom_legs:
+        # Compared in Python: SQL's lower() isn't the same as str.casefold() for every letter.
+        if portfolio.event_key(other.match_id, other.description) == key:
+            other.custom_result = body.result
     db.commit()
     db.expire_all()
     return _bet_out(_load_bet(db, leg.bet_id))

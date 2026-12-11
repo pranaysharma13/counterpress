@@ -195,3 +195,32 @@ def test_stake_is_stored_in_cents(client):
     m = add_match(client)
     bet = add_bet(client, [leg(m["id"], odds="2.0", fmt="decimal")], stake=10.005)
     assert bet["stake"] == 10.01  # rounded half-up to the cent
+
+
+# --- custom events: one result for every leg of the same event -------------------------
+
+def test_custom_result_applies_to_the_whole_event(client):
+    a = add_match(client, "Arsenal", "Chelsea")
+    b = add_match(client, "Liverpool", "Everton")
+    first = add_bet(client, [leg(a["id"], market="custom", selection="yes", odds="3.0", fmt="decimal",
+                                 description="Next corner: Arsenal")])
+    same = add_bet(client, [leg(a["id"], market="custom", selection="no", odds="1.5", fmt="decimal",
+                                description="  next corner: ARSENAL")])
+    other_match = add_bet(client, [leg(b["id"], market="custom", selection="yes", odds="2.0", fmt="decimal",
+                                       description="Next corner: Arsenal")])
+
+    r = client.put(f"/api/legs/{first['legs'][0]['id']}/custom-result", json={"result": "yes"})
+    assert r.status_code == 200
+    assert r.json()["id"] == first["id"]  # still returns the bet of the leg you clicked
+    assert r.json()["payout"] == 30.0
+
+    bets = {x["id"]: x for x in client.get("/api/bets").json()}
+    assert bets[same["id"]]["legs"][0]["custom_result"] == "yes"
+    assert bets[same["id"]]["payout"] == 0      # it was a "no" bet
+    assert bets[other_match["id"]]["status"] == "open"  # same words, different match
+
+    # Clearing it clears every leg of the event too.
+    client.put(f"/api/legs/{same['legs'][0]['id']}/custom-result", json={"result": None})
+    bets = {x["id"]: x for x in client.get("/api/bets").json()}
+    assert bets[first["id"]]["status"] == "open"
+    assert bets[same["id"]]["status"] == "open"
