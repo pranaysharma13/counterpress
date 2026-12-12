@@ -11,9 +11,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.calculator import OddsInput
-from app.api.common import leg_outcome, leg_spec
-from app.core import odds as odds_math
+from app.api.common import LegIn, clean_text, leg_outcome, leg_spec, parse_leg
 from app.core import portfolio, settlement
 from app.core.hedge import round_money
 from app.db import get_db
@@ -25,13 +23,6 @@ router = APIRouter(prefix="/api", tags=["bet slip"])
 # ---------------------------------------------------------------------------
 # Request / response shapes
 # ---------------------------------------------------------------------------
-
-def _clean(text: str | None) -> str | None:
-    if text is None:
-        return None
-    text = text.strip()
-    return text or None
-
 
 class MatchIn(BaseModel):
     home_team: str = Field(min_length=1, max_length=80)
@@ -69,15 +60,6 @@ class ScoreIn(BaseModel):
         if (self.home_goals is None) != (self.away_goals is None):
             raise ValueError("Give both scores, or clear both.")
         return self
-
-
-class LegIn(BaseModel):
-    match_id: int
-    market: settlement.Market
-    selection: str = Field(min_length=1, max_length=20)
-    line: float | None = None
-    description: str | None = Field(default=None, max_length=120)
-    odds: OddsInput
 
 
 class BetIn(BaseModel):
@@ -192,18 +174,7 @@ def _build_legs(db: Session, legs_in: list[LegIn]) -> list[Leg]:
     legs: list[Leg] = []
     for i, leg_in in enumerate(legs_in, start=1):
         try:
-            if db.get(Match, leg_in.match_id) is None:
-                raise ValueError(f"match {leg_in.match_id} doesn't exist.")
-            decimal = odds_math.parse_odds(leg_in.odds.value, leg_in.odds.format)
-            spec = settlement.validate_leg(
-                settlement.LegSpec(
-                    market=leg_in.market,
-                    selection=leg_in.selection,
-                    odds=decimal,
-                    line=leg_in.line,
-                    description=_clean(leg_in.description),
-                )
-            )
+            spec = parse_leg(db, leg_in)
         except ValueError as exc:  # OddsError and LegError are ValueErrors too
             prefix = f"Leg {i}: " if len(legs_in) > 1 else ""
             raise HTTPException(status_code=422, detail=f"{prefix}{exc}") from exc
@@ -218,7 +189,7 @@ def _build_legs(db: Session, legs_in: list[LegIn]) -> list[Leg]:
                 description=spec.description,
                 odds_input=leg_in.odds.value.strip(),
                 odds_format=leg_in.odds.format,
-                odds_decimal=decimal,
+                odds_decimal=spec.odds,
             )
         )
     return legs
@@ -305,8 +276,8 @@ def list_bets(db: Session = Depends(get_db)) -> list[BetOut]:
 def create_bet(body: BetIn, db: Session = Depends(get_db)) -> BetOut:
     bet = Bet(
         stake_cents=_to_cents(body.stake),
-        bookmaker=_clean(body.bookmaker),
-        note=_clean(body.note),
+        bookmaker=clean_text(body.bookmaker),
+        note=clean_text(body.note),
         legs=_build_legs(db, body.legs),
     )
     if bet.stake_cents <= 0:
@@ -325,8 +296,8 @@ def update_bet(bet_id: int, body: BetIn, db: Session = Depends(get_db)) -> BetOu
     if stake_cents <= 0:
         raise HTTPException(status_code=422, detail="Stake must be at least $0.01.")
     bet.stake_cents = stake_cents
-    bet.bookmaker = _clean(body.bookmaker)
-    bet.note = _clean(body.note)
+    bet.bookmaker = clean_text(body.bookmaker)
+    bet.note = clean_text(body.note)
     bet.legs = new_legs  # delete-orphan removes the old legs
     db.commit()
     db.expire_all()

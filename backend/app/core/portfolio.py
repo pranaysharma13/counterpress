@@ -16,6 +16,12 @@ The idea in three steps:
 3. Combine: every match scenario x every yes/no of every event is one GLOBAL SCENARIO.
    For each one we settle every open bet with `bet_payout` and add up the profits.
 
+HEDGE CANDIDATES (Milestone 5): `compute_exposure` can also take hypothetical legs that the
+hedge optimizer is considering. They take part in the grouping (a "Draw" candidate splits
+"Arsenal don't win" into "draw" and "Chelsea win") and get a result in every scenario, but
+they're not bets: they never change any bet's profit. With no candidates, the output is
+exactly what it was before (see tests/test_exposure_golden.py).
+
 Pure logic: no database, no web. Settlement itself comes from `settlement.py`.
 """
 
@@ -23,6 +29,7 @@ from __future__ import annotations
 
 import itertools
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
@@ -97,6 +104,7 @@ class Scenario:
     events: tuple[YesNo, ...]          # for each uncertain event, what happened
     bet_profit_cents: tuple[int, ...]  # one per open bet, in the same order as Exposure.bets
     total_cents: int                   # sum of bet_profit_cents, so a row always adds up exactly
+    candidate_results: tuple[LegResult, ...] = ()  # one per hedge candidate (empty without any)
 
 
 @dataclass(frozen=True)
@@ -110,6 +118,7 @@ class Exposure:
     events: tuple[CustomEvent, ...]    # uncertain events only
     scenarios: tuple[Scenario, ...]    # worst first
     max_goals: int
+    candidates: tuple[PortfolioLeg, ...] = ()  # hedge candidates, same order as candidate_results
 
 
 # ---------------------------------------------------------------------------
@@ -142,19 +151,23 @@ def typical_scores(max_goals: int = MAX_GOALS) -> list[tuple[int, int]]:
 # Step 1: custom events
 # ---------------------------------------------------------------------------
 
-def find_custom_events(bets: list[PortfolioBet] | tuple[PortfolioBet, ...]) -> list[CustomEvent]:
+def find_custom_events(
+    bets: Sequence[PortfolioBet], extra_legs: Sequence[PortfolioLeg] = ()
+) -> list[CustomEvent]:
     """Group every custom leg into events.
 
     If any leg of an event has a result, the whole event has that result (it's one real-world
     thing, so it can't have happened for one bet and not another). If settled legs disagree,
     the event is marked `conflicting` with no result. `compute_exposure` decides whether that
     matters: only when an open bet depends on it.
+
+    `extra_legs` are hedge candidates: they join an event with the same key, or start a new one.
     """
     groups: dict[EventKey, list[PortfolioLeg]] = {}
-    for bet in bets:
-        for leg in bet.legs:
-            if leg.spec.market == "custom":
-                groups.setdefault(event_key(leg.match_id, leg.spec.description), []).append(leg)
+    all_legs = [leg for bet in bets for leg in bet.legs] + list(extra_legs)
+    for leg in all_legs:
+        if leg.spec.market == "custom":
+            groups.setdefault(event_key(leg.match_id, leg.spec.description), []).append(leg)
 
     events: list[CustomEvent] = []
     for key, legs in groups.items():
@@ -210,16 +223,26 @@ def build_match_scenarios(
 # ---------------------------------------------------------------------------
 
 def compute_exposure(
-    bets: list[PortfolioBet] | tuple[PortfolioBet, ...],
+    bets: Sequence[PortfolioBet],
     max_goals: int = MAX_GOALS,
     max_scenarios: int = MAX_SCENARIOS,
+    candidates: Sequence[PortfolioLeg] = (),
 ) -> Exposure:
     """Profit/loss of all open bets in every distinct scenario, worst first.
 
     `bets` can include settled bets: they're filtered out here, because whether a bet is
     still open depends on settlement (a parlay with one lost leg is settled already).
+
+    `candidates` are hypothetical single legs (hedges being considered). Give them ids that
+    no real leg uses (the optimizer uses -1, -2, ...).
     """
-    all_events = find_custom_events(bets)
+    candidates = tuple(candidates)
+    candidate_ids = {c.id for c in candidates}
+    real_ids = {leg.id for bet in bets for leg in bet.legs}
+    if len(candidate_ids) != len(candidates) or candidate_ids & real_ids:
+        raise ValueError("Candidate leg ids must be unique and different from every real leg id.")
+
+    all_events = find_custom_events(bets, candidates)
     events_by_key = {e.key: e for e in all_events}
 
     def known_outcome(leg: PortfolioLeg) -> MatchOutcome:
@@ -242,10 +265,22 @@ def compute_exposure(
         bet for bet in bets
         if bet_payout(bet.stake_cents / 100, [(leg.spec.odds, fixed[leg.id]) for leg in bet.legs]) is None
     )
-    open_leg_ids = {leg.id for bet in open_bets for leg in bet.legs}
+    # Candidates count as "open" legs: they're bets you could still place.
+    open_leg_ids = {leg.id for bet in open_bets for leg in bet.legs} | candidate_ids
 
-    # A conflict only matters if an open bet has a leg on that event. Old conflicts
-    # between settled bets can't change the exposure, so they're ignored.
+    # You can't hedge on something that has already happened.
+    for c in candidates:
+        if c.spec.market != "custom" and c.known.has_score:
+            raise ExposureError(f"{c.match_label} already has a final score, so there's nothing left to hedge on it.")
+        event = events_by_key.get(event_key(c.match_id, c.spec.description))
+        if c.spec.market == "custom" and event is not None and event.result is not None:
+            raise ExposureError(
+                f'The custom event "{event.description}" ({event.match_label}) is already settled, '
+                "so there's nothing left to hedge on it."
+            )
+
+    # A conflict only matters if an open bet (or a candidate) has a leg on that event. Old
+    # conflicts between settled bets can't change the exposure, so they're ignored.
     for e in all_events:
         if e.conflicting and any(i in open_leg_ids for i in e.leg_ids):
             raise ExposureError(
@@ -256,7 +291,7 @@ def compute_exposure(
 
     open_stake_cents = sum(bet.stake_cents for bet in open_bets)
     if not open_bets:
-        return Exposure((), 0, None, None, 0, (), (), (), max_goals)
+        return Exposure((), 0, None, None, 0, (), (), (), max_goals, candidates)
 
     # --- the uncertain dimensions -------------------------------------------------
 
@@ -267,12 +302,17 @@ def compute_exposure(
             if leg.spec.market != "custom" and fixed[leg.id] is None:
                 score_legs_by_match.setdefault(leg.match_id, []).append(leg)
                 labels[leg.match_id] = leg.match_label
+    # Candidates go after the real legs, so without candidates nothing changes.
+    for c in candidates:
+        if c.spec.market != "custom":
+            score_legs_by_match.setdefault(c.match_id, []).append(c)
+            labels[c.match_id] = c.match_label
     matches = tuple(
         build_match_scenarios(match_id, labels[match_id], legs, max_goals)
         for match_id, legs in sorted(score_legs_by_match.items())
     )
 
-    # Only events that an open bet still depends on; list only the legs of open bets.
+    # Only events that an open bet (or a candidate) still depends on; list only those legs.
     events = tuple(
         replace(e, leg_ids=tuple(i for i in e.leg_ids if i in open_leg_ids))
         for e in all_events
@@ -296,7 +336,7 @@ def compute_exposure(
         for event_choice in itertools.product(("yes", "no"), repeat=len(events)):
 
             def leg_result(leg: PortfolioLeg) -> LegResult:
-                known = fixed[leg.id]
+                known = fixed.get(leg.id)  # candidates aren't in `fixed`: they're never settled
                 if known is not None:
                     return known
                 if leg.spec.market == "custom":
@@ -315,7 +355,8 @@ def compute_exposure(
                 # Round each bet first, then add cents, so the row's total matches what's shown.
                 profits.append(to_cents(payout - stake))
 
-            scenarios.append(Scenario(match_choice, event_choice, tuple(profits), sum(profits)))
+            hedges = tuple(leg_result(c) for c in candidates)
+            scenarios.append(Scenario(match_choice, event_choice, tuple(profits), sum(profits), hedges))
 
     # Ties are broken by the scenario itself, so the order never changes between requests.
     scenarios.sort(key=lambda s: (s.total_cents, s.match_scenarios, s.events))
@@ -330,4 +371,5 @@ def compute_exposure(
         events=events,
         scenarios=tuple(scenarios),
         max_goals=max_goals,
+        candidates=candidates,
     )

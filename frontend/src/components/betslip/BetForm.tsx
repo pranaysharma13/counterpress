@@ -2,26 +2,15 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { apiCall } from '../../api'
 import type { Bet, BetIn, LegIn, Match } from '../../api'
-import { MARKET_DEFAULTS, MARKETS_WITH_LINE } from '../../legs'
+import { draftToLegIn, newLegDraft } from '../../legs'
+import type { LegDraft } from '../../legs'
 import LegEditor from './LegEditor'
-import type { LegDraft } from './LegEditor'
 
 interface Props {
   matches: Match[]
   editing: Bet | null // null = adding a new bet
   onSaved: () => void
   onCancel: () => void
-}
-
-function newLeg(matchId: string): LegDraft {
-  return {
-    key: crypto.randomUUID(),
-    matchId,
-    market: 'match_result',
-    ...MARKET_DEFAULTS.match_result,
-    description: '',
-    odds: { value: '', format: 'american' },
-  }
 }
 
 function legFromBet(leg: Bet['legs'][number]): LegDraft {
@@ -43,23 +32,9 @@ function toBetIn(stakeText: string, bookmaker: string, note: string, legs: LegDr
 
   const legsIn: LegIn[] = []
   for (const [i, d] of legs.entries()) {
-    const prefix = legs.length > 1 ? `Leg ${i + 1}: ` : ''
-    if (!d.matchId) return `${prefix}pick a match.`
-    if (!d.odds.value.trim()) return `${prefix}enter the odds.`
-
-    let line: number | null = null
-    if (MARKETS_WITH_LINE.includes(d.market)) {
-      line = Number(d.line)
-      if (d.line.trim() === '' || !Number.isFinite(line)) return `${prefix}the line must be a number (e.g. 2.5).`
-    }
-    legsIn.push({
-      match_id: Number(d.matchId),
-      market: d.market,
-      selection: d.selection,
-      line,
-      description: d.market === 'custom' ? d.description : null,
-      odds: d.odds,
-    })
+    const leg = draftToLegIn(d, legs.length > 1 ? `Leg ${i + 1}: ` : '')
+    if (typeof leg === 'string') return leg
+    legsIn.push(leg)
   }
   return { stake, bookmaker: bookmaker || null, note: note || null, legs: legsIn }
 }
@@ -69,7 +44,7 @@ export default function BetForm({ matches, editing, onSaved, onCancel }: Props) 
   const [stakeText, setStakeText] = useState(editing ? String(editing.stake) : '10')
   const [bookmaker, setBookmaker] = useState(editing?.bookmaker ?? '')
   const [note, setNote] = useState(editing?.note ?? '')
-  const [legs, setLegs] = useState<LegDraft[]>(() => (editing ? editing.legs.map(legFromBet) : [newLeg(firstMatch)]))
+  const [legs, setLegs] = useState<LegDraft[]>(() => (editing ? editing.legs.map(legFromBet) : [newLegDraft(firstMatch)]))
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -88,7 +63,7 @@ export default function BetForm({ matches, editing, onSaved, onCancel }: Props) 
 
   const updateLeg = (key: string, draft: LegDraft) => setLegs((list) => list.map((l) => (l.key === key ? draft : l)))
   const removeLeg = (key: string) => setLegs((list) => list.filter((l) => l.key !== key))
-  const addLeg = () => setLegs((list) => [...list, newLeg(resolvedLegs.at(-1)?.matchId ?? firstMatch)])
+  const addLeg = () => setLegs((list) => [...list, newLegDraft(resolvedLegs.at(-1)?.matchId ?? firstMatch)])
 
   async function submit(e: FormEvent) {
     e.preventDefault()

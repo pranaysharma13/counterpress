@@ -1,17 +1,7 @@
-import type { Market, Match, OddsInputValue } from '../../api'
+import type { Market, Match } from '../../api'
 import { MARKET_DEFAULTS, MARKET_LABELS, MARKETS, MARKETS_WITH_LINE } from '../../legs'
+import type { LegDraft } from '../../legs'
 import OddsInput from '../OddsInput'
-
-/** A leg while it's being typed. Everything is a string until we submit. */
-export interface LegDraft {
-  key: string
-  matchId: string
-  market: Market
-  selection: string
-  line: string
-  description: string
-  odds: OddsInputValue
-}
 
 interface Props {
   index: number
@@ -20,9 +10,10 @@ interface Props {
   canRemove: boolean
   onChange: (draft: LegDraft) => void
   onRemove: () => void
+  title?: string // shown as "<title> 1"; the Hedge page uses "Candidate"
 }
 
-export default function LegEditor({ index, draft, matches, canRemove, onChange, onRemove }: Props) {
+export default function LegEditor({ index, draft, matches, canRemove, onChange, onRemove, title = 'Leg' }: Props) {
   const match = matches.find((m) => String(m.id) === draft.matchId)
   const home = match?.home_team ?? 'Home'
   const away = match?.away_team ?? 'Away'
@@ -37,7 +28,7 @@ export default function LegEditor({ index, draft, matches, canRemove, onChange, 
   return (
     <fieldset className="leg">
       <legend>
-        Leg {index + 1}
+        {title} {index + 1}
         {canRemove && (
           <button type="button" className="link" onClick={onRemove}>
             Remove

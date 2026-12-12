@@ -164,6 +164,63 @@ export interface Exposure {
   scenarios: Scenario[] // worst first
 }
 
+// --- Hedge optimizer --------------------------------------------------------------
+
+export type HedgeMode = 'protect' | 'floor'
+
+export interface HedgeIn {
+  mode: HedgeMode
+  budget: number | null // "protect" only
+  floor: number | null // "floor" only
+  candidates: LegIn[]
+}
+
+export interface HedgeCandidate {
+  leg_id: number // negative; match scenarios refer to candidates by this id
+  match_id: number
+  match_label: string
+  home_team: string
+  away_team: string
+  market: Market
+  selection: string
+  line: number | null
+  description: string | null
+  odds_input: string
+  odds_format: OddsFormat
+  odds_decimal: number
+  stake: number // recommended stake; 0 = not needed
+}
+
+export interface HedgeScenario {
+  match_scenarios: number[]
+  events: YesNo[]
+  bet_profits: number[] // one per open bet, same order as HedgeResult.bets
+  before: number
+  hedge_profits: number[] // one per candidate, same order as HedgeResult.candidates
+  hedges: number
+  after: number
+  binding: boolean // at the new worst case
+}
+
+export interface HedgeResult {
+  mode: HedgeMode
+  floor_met: boolean
+  open_bet_count: number
+  open_stake: number
+  scenario_count: number
+  max_goals_per_team: number
+  worst_before: number
+  best_before: number
+  worst_after: number
+  best_after: number
+  total_hedge_stake: number
+  candidates: HedgeCandidate[]
+  bets: ExposureBet[]
+  matches: UncertainMatch[]
+  events: CustomEvent[]
+  scenarios: HedgeScenario[] // worst "after" first
+}
+
 // --- Fetch helpers --------------------------------------------------------------
 
 /** GET when `body` is undefined, otherwise POST it as JSON. Throws an Error with a readable message. */
