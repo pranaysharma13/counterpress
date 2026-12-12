@@ -1,0 +1,8046 @@
+{
+ "empty": {
+  "best_case": null,
+  "bets": [],
+  "events": [],
+  "matches": [],
+  "max_goals_per_team": 10,
+  "open_bet_count": 0,
+  "open_stake": 0.0,
+  "scenario_count": 0,
+  "scenarios": [],
+  "worst_case": null
+ },
+ "mixed": {
+  "best_case": 83.65,
+  "bets": [
+   {
+    "id": 1,
+    "legs": [
+     {
+      "away_team": "Chelsea",
+      "description": null,
+      "home_team": "Arsenal",
+      "id": 1,
+      "line": null,
+      "market": "match_result",
+      "match_id": 1,
+      "match_label": "Arsenal vs Chelsea",
+      "selection": "home"
+     }
+    ],
+    "stake": 10.0
+   },
+   {
+    "id": 2,
+    "legs": [
+     {
+      "away_team": "Chelsea",
+      "description": null,
+      "home_team": "Arsenal",
+      "id": 2,
+      "line": 2.25,
+      "market": "over_under",
+      "match_id": 1,
+      "match_label": "Arsenal vs Chelsea",
+      "selection": "over"
+     }
+    ],
+    "stake": 12.5
+   },
+   {
+    "id": 3,
+    "legs": [
+     {
+      "away_team": "Chelsea",
+      "description": null,
+      "home_team": "Arsenal",
+      "id": 3,
+      "line": -0.75,
+      "market": "handicap",
+      "match_id": 1,
+      "match_label": "Arsenal vs Chelsea",
+      "selection": "away"
+     }
+    ],
+    "stake": 7.0
+   },
+   {
+    "id": 4,
+    "legs": [
+     {
+      "away_team": "Chelsea",
+      "description": null,
+      "home_team": "Arsenal",
+      "id": 4,
+      "line": null,
+      "market": "correct_score",
+      "match_id": 1,
+      "match_label": "Arsenal vs Chelsea",
+      "selection": "2-1"
+     }
+    ],
+    "stake": 3.0
+   },
+   {
+    "id": 5,
+    "legs": [
+     {
+      "away_team": "Everton",
+      "description": null,
+      "home_team": "Liverpool",
+      "id": 5,
+      "line": null,
+      "market": "btts",
+      "match_id": 2,
+      "match_label": "Liverpool vs Everton",
+      "selection": "yes"
+     }
+    ],
+    "stake": 20.0
+   },
+   {
+    "id": 6,
+    "legs": [
+     {
+      "away_team": "Chelsea",
+      "description": null,
+      "home_team": "Arsenal",
+      "id": 6,
+      "line": null,
+      "market": "match_result",
+      "match_id": 1,
+      "match_label": "Arsenal vs Chelsea",
+      "selection": "draw"
+     },
+     {
+      "away_team": "Everton",
+      "description": null,
+      "home_team": "Liverpool",
+      "id": 7,
+      "line": 2.5,
+      "market": "over_under",
+      "match_id": 2,
+      "match_label": "Liverpool vs Everton",
+      "selection": "under"
+     }
+    ],
+    "stake": 5.0
+   },
+   {
+    "id": 7,
+    "legs": [
+     {
+      "away_team": "Chelsea",
+      "description": "Pen",
+      "home_team": "Arsenal",
+      "id": 8,
+      "line": null,
+      "market": "custom",
+      "match_id": 1,
+      "match_label": "Arsenal vs Chelsea",
+      "selection": "yes"
+     }
+    ],
+    "stake": 4.0
+   },
+   {
+    "id": 8,
+    "legs": [
+     {
+      "away_team": "Chelsea",
+      "description": "pen",
+      "home_team": "Arsenal",
+      "id": 9,
+      "line": null,
+      "market": "custom",
+      "match_id": 1,
+      "match_label": "Arsenal vs Chelsea",
+      "selection": "no"
+     }
+    ],
+    "stake": 6.0
+   },
+   {
+    "id": 9,
+    "legs": [
+     {
+      "away_team": "Everton",
+      "description": "Red card",
+      "home_team": "Liverpool",
+      "id": 10,
+      "line": null,
+      "market": "custom",
+      "match_id": 2,
+      "match_label": "Liverpool vs Everton",
+      "selection": "yes"
+     }
+    ],
+    "stake": 2.0
+   },
+   {
+    "id": 10,
+    "legs": [
+     {
+      "away_team": "Fulham",
+      "description": null,
+      "home_team": "Spurs",
+      "id": 11,
+      "line": null,
+      "market": "match_result",
+      "match_id": 3,
+      "match_label": "Spurs vs Fulham",
+      "selection": "home"
+     },
+     {
+      "away_team": "Everton",
+      "description": null,
+      "home_team": "Liverpool",
+      "id": 12,
+      "line": null,
+      "market": "match_result",
+      "match_id": 2,
+      "match_label": "Liverpool vs Everton",
+      "selection": "away"
+     }
+    ],
+    "stake": 8.0
+   }
+  ],
+  "events": [
+   {
+    "description": "Pen",
+    "key": "1:pen",
+    "leg_ids": [
+     8,
+     9
+    ],
+    "match_id": 1,
+    "match_label": "Arsenal vs Chelsea"
+   },
+   {
+    "description": "Red card",
+    "key": "2:red card",
+    "leg_ids": [
+     10
+    ],
+    "match_id": 2,
+    "match_label": "Liverpool vs Everton"
+   }
+  ],
+  "matches": [
+   {
+    "label": "Arsenal vs Chelsea",
+    "leg_ids": [
+     1,
+     2,
+     3,
+     4,
+     6
+    ],
+    "match_id": 1,
+    "scenarios": [
+     {
+      "example_scores": [
+       [
+        0,
+        0
+       ]
+      ],
+      "leg_results": {
+       "1": "lose",
+       "2": "lose",
+       "3": "lose",
+       "4": "lose",
+       "6": "win"
+      },
+      "score_count": 1
+     },
+     {
+      "example_scores": [
+       [
+        1,
+        0
+       ]
+      ],
+      "leg_results": {
+       "1": "win",
+       "2": "lose",
+       "3": "lose",
+       "4": "lose",
+       "6": "lose"
+      },
+      "score_count": 1
+     },
+     {
+      "example_scores": [
+       [
+        0,
+        1
+       ]
+      ],
+      "leg_results": {
+       "1": "lose",
+       "2": "lose",
+       "3": "half_win",
+       "4": "lose",
+       "6": "lose"
+      },
+      "score_count": 1
+     },
+     {
+      "example_scores": [
+       [
+        1,
+        1
+       ]
+      ],
+      "leg_results": {
+       "1": "lose",
+       "2": "half_lose",
+       "3": "lose",
+       "4": "lose",
+       "6": "win"
+      },
+      "score_count": 1
+     },
+     {
+      "example_scores": [
+       [
+        2,
+        0
+       ]
+      ],
+      "leg_results": {
+       "1": "win",
+       "2": "half_lose",
+       "3": "lose",
+       "4": "lose",
+       "6": "lose"
+      },
+      "score_count": 1
+     },
+     {
+      "example_scores": [
+       [
+        0,
+        2
+       ]
+      ],
+      "leg_results": {
+       "1": "lose",
+       "2": "half_lose",
+       "3": "win",
+       "4": "lose",
+       "6": "lose"
+      },
+      "score_count": 1
+     },
+     {
+      "example_scores": [
+       [
+        2,
+        1
+       ]
+      ],
+      "leg_results": {
+       "1": "win",
+       "2": "win",
+       "3": "lose",
+       "4": "win",
+       "6": "lose"
+      },
+      "score_count": 1
+     },
+     {
+      "example_scores": [
+       [
+        1,
+        2
+       ],
+       [
+        2,
+        3
+       ],
+       [
+        3,
+        4
+       ],
+       [
+        4,
+        5
+       ],
+       [
+        5,
+        6
+       ]
+      ],
+      "leg_results": {
+       "1": "lose",
+       "2": "win",
+       "3": "half_win",
+       "4": "lose",
+       "6": "lose"
+      },
+      "score_count": 9
+     },
+     {
+      "example_scores": [
+       [
+        3,
+        0
+       ],
+       [
+        3,
+        1
+       ],
+       [
+        4,
+        0
+       ],
+       [
+        3,
+        2
+       ],
+       [
+        4,
+        1
+       ]
+      ],
+      "leg_results": {
+       "1": "win",
+       "2": "win",
+       "3": "lose",
+       "4": "lose",
+       "6": "lose"
+      },
+      "score_count": 52
+     },
+     {
+      "example_scores": [
+       [
+        0,
+        3
+       ],
+       [
+        1,
+        3
+       ],
+       [
+        0,
+        4
+       ],
+       [
+        1,
+        4
+       ],
+       [
+        0,
+        5
+       ]
+      ],
+      "leg_results": {
+       "1": "lose",
+       "2": "win",
+       "3": "win",
+       "4": "lose",
+       "6": "lose"
+      },
+      "score_count": 44
+     },
+     {
+      "example_scores": [
+       [
+        2,
+        2
+       ],
+       [
+        3,
+        3
+       ],
+       [
+        4,
+        4
+       ],
+       [
+        5,
+        5
+       ],
+       [
+        6,
+        6
+       ]
+      ],
+      "leg_results": {
+       "1": "lose",
+       "2": "win",
+       "3": "lose",
+       "4": "lose",
+       "6": "win"
+      },
+      "score_count": 9
+     }
+    ]
+   },
+   {
+    "label": "Liverpool vs Everton",
+    "leg_ids": [
+     5,
+     7,
+     12
+    ],
+    "match_id": 2,
+    "scenarios": [
+     {
+      "example_scores": [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        0
+       ],
+       [
+        2,
+        0
+       ]
+      ],
+      "leg_results": {
+       "12": "lose",
+       "5": "lose",
+       "7": "win"
+      },
+      "score_count": 3
+     },
+     {
+      "example_scores": [
+       [
+        0,
+        1
+       ],
+       [
+        0,
+        2
+       ]
+      ],
+      "leg_results": {
+       "12": "win",
+       "5": "lose",
+       "7": "win"
+      },
+      "score_count": 2
+     },
+     {
+      "example_scores": [
+       [
+        1,
+        1
+       ]
+      ],
+      "leg_results": {
+       "12": "lose",
+       "5": "win",
+       "7": "win"
+      },
+      "score_count": 1
+     },
+     {
+      "example_scores": [
+       [
+        2,
+        1
+       ],
+       [
+        2,
+        2
+       ],
+       [
+        3,
+        1
+       ],
+       [
+        3,
+        2
+       ],
+       [
+        4,
+        1
+       ]
+      ],
+      "leg_results": {
+       "12": "lose",
+       "5": "win",
+       "7": "lose"
+      },
+      "score_count": 54
+     },
+     {
+      "example_scores": [
+       [
+        1,
+        2
+       ],
+       [
+        1,
+        3
+       ],
+       [
+        2,
+        3
+       ],
+       [
+        1,
+        4
+       ],
+       [
+        2,
+        4
+       ]
+      ],
+      "leg_results": {
+       "12": "win",
+       "5": "win",
+       "7": "lose"
+      },
+      "score_count": 45
+     },
+     {
+      "example_scores": [
+       [
+        3,
+        0
+       ],
+       [
+        4,
+        0
+       ],
+       [
+        5,
+        0
+       ],
+       [
+        6,
+        0
+       ],
+       [
+        7,
+        0
+       ]
+      ],
+      "leg_results": {
+       "12": "lose",
+       "5": "lose",
+       "7": "lose"
+      },
+      "score_count": 8
+     },
+     {
+      "example_scores": [
+       [
+        0,
+        3
+       ],
+       [
+        0,
+        4
+       ],
+       [
+        0,
+        5
+       ],
+       [
+        0,
+        6
+       ],
+       [
+        0,
+        7
+       ]
+      ],
+      "leg_results": {
+       "12": "win",
+       "5": "lose",
+       "7": "lose"
+      },
+      "score_count": 8
+     }
+    ]
+   }
+  ],
+  "max_goals_per_team": 10,
+  "open_bet_count": 10,
+  "open_stake": 77.5,
+  "scenario_count": 308,
+  "scenarios": [
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     0,
+     5
+    ],
+    "total": -69.1
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     0,
+     5
+    ],
+    "total": -65.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     3,
+     5
+    ],
+    "total": -62.85
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     3,
+     5
+    ],
+    "total": -59.25
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     2,
+     0
+    ],
+    "total": -58.43
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     2,
+     5
+    ],
+    "total": -58.43
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     0,
+     5
+    ],
+    "total": -58.1
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     2,
+     0
+    ],
+    "total": -54.83
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     2,
+     5
+    ],
+    "total": -54.83
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     0,
+     5
+    ],
+    "total": -54.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     3,
+     5
+    ],
+    "total": -51.85
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     5,
+     0
+    ],
+    "total": -48.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     5,
+     5
+    ],
+    "total": -48.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     3,
+     5
+    ],
+    "total": -48.25
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     2,
+     0
+    ],
+    "total": -47.43
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     2,
+     5
+    ],
+    "total": -47.43
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     10,
+     5
+    ],
+    "total": -45.35
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     5,
+     0
+    ],
+    "total": -44.9
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     5,
+     5
+    ],
+    "total": -44.9
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     1,
+     0
+    ],
+    "total": -44.1
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     1,
+     5
+    ],
+    "total": -44.1
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     2,
+     0
+    ],
+    "total": -43.83
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     2,
+     5
+    ],
+    "total": -43.83
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     0,
+     6
+    ],
+    "total": -42.7
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     10,
+     5
+    ],
+    "total": -41.75
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     1,
+     0
+    ],
+    "total": -40.5
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     1,
+     5
+    ],
+    "total": -40.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     0,
+     6
+    ],
+    "total": -39.1
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     4,
+     0
+    ],
+    "total": -37.85
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     4,
+     5
+    ],
+    "total": -37.85
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     5,
+     0
+    ],
+    "total": -37.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     5,
+     5
+    ],
+    "total": -37.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     3,
+     6
+    ],
+    "total": -36.45
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     0,
+     0
+    ],
+    "total": -35.95
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     7,
+     0
+    ],
+    "total": -34.68
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     7,
+     5
+    ],
+    "total": -34.68
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     10,
+     5
+    ],
+    "total": -34.35
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     4,
+     0
+    ],
+    "total": -34.25
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     4,
+     5
+    ],
+    "total": -34.25
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     5,
+     0
+    ],
+    "total": -33.9
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     5,
+     5
+    ],
+    "total": -33.9
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     0,
+     3
+    ],
+    "total": -33.1
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     1,
+     0
+    ],
+    "total": -33.1
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     1,
+     5
+    ],
+    "total": -33.1
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     3,
+     6
+    ],
+    "total": -32.85
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     0,
+     0
+    ],
+    "total": -32.35
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     2,
+     1
+    ],
+    "total": -32.03
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     2,
+     6
+    ],
+    "total": -32.03
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     0,
+     6
+    ],
+    "total": -31.7
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     7,
+     0
+    ],
+    "total": -31.08
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     7,
+     5
+    ],
+    "total": -31.08
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     9,
+     0
+    ],
+    "total": -31.0
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     9,
+     5
+    ],
+    "total": -31.0
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     10,
+     5
+    ],
+    "total": -30.75
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     3,
+     0
+    ],
+    "total": -29.7
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     0,
+     3
+    ],
+    "total": -29.5
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     1,
+     0
+    ],
+    "total": -29.5
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     1,
+     5
+    ],
+    "total": -29.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     2,
+     1
+    ],
+    "total": -28.43
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     2,
+     6
+    ],
+    "total": -28.43
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     0,
+     6
+    ],
+    "total": -28.1
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     9,
+     0
+    ],
+    "total": -27.4
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     9,
+     5
+    ],
+    "total": -27.4
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     3,
+     3
+    ],
+    "total": -26.85
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     4,
+     0
+    ],
+    "total": -26.85
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     4,
+     5
+    ],
+    "total": -26.85
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     3,
+     0
+    ],
+    "total": -26.1
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     3,
+     6
+    ],
+    "total": -25.45
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     0,
+     0
+    ],
+    "total": -24.95
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     7,
+     0
+    ],
+    "total": -23.68
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     7,
+     5
+    ],
+    "total": -23.68
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     3,
+     3
+    ],
+    "total": -23.25
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     4,
+     0
+    ],
+    "total": -23.25
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     4,
+     5
+    ],
+    "total": -23.25
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     2,
+     2
+    ],
+    "total": -22.43
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     2,
+     3
+    ],
+    "total": -22.43
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     0,
+     3
+    ],
+    "total": -22.1
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     5,
+     1
+    ],
+    "total": -22.1
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     5,
+     6
+    ],
+    "total": -22.1
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     3,
+     6
+    ],
+    "total": -21.85
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     0,
+     0
+    ],
+    "total": -21.35
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     2,
+     1
+    ],
+    "total": -21.03
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     2,
+     6
+    ],
+    "total": -21.03
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     8,
+     0
+    ],
+    "total": -20.35
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     8,
+     5
+    ],
+    "total": -20.35
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     7,
+     0
+    ],
+    "total": -20.08
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     7,
+     5
+    ],
+    "total": -20.08
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     9,
+     0
+    ],
+    "total": -20.0
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     9,
+     5
+    ],
+    "total": -20.0
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     10,
+     6
+    ],
+    "total": -18.95
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     2,
+     2
+    ],
+    "total": -18.83
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     2,
+     3
+    ],
+    "total": -18.83
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     3,
+     0
+    ],
+    "total": -18.7
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     0,
+     3
+    ],
+    "total": -18.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     5,
+     1
+    ],
+    "total": -18.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     5,
+     6
+    ],
+    "total": -18.5
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     1,
+     1
+    ],
+    "total": -17.7
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     1,
+     6
+    ],
+    "total": -17.7
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     2,
+     1
+    ],
+    "total": -17.43
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     2,
+     6
+    ],
+    "total": -17.43
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     8,
+     0
+    ],
+    "total": -16.75
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     8,
+     5
+    ],
+    "total": -16.75
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     9,
+     0
+    ],
+    "total": -16.4
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     9,
+     5
+    ],
+    "total": -16.4
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     3,
+     3
+    ],
+    "total": -15.85
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     10,
+     6
+    ],
+    "total": -15.35
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     3,
+     0
+    ],
+    "total": -15.1
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     1,
+     1
+    ],
+    "total": -14.1
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     1,
+     6
+    ],
+    "total": -14.1
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     5,
+     2
+    ],
+    "total": -12.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     5,
+     3
+    ],
+    "total": -12.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     3,
+     3
+    ],
+    "total": -12.25
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     10,
+     0
+    ],
+    "total": -12.2
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     4,
+     1
+    ],
+    "total": -11.45
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     4,
+     6
+    ],
+    "total": -11.45
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     2,
+     2
+    ],
+    "total": -11.43
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     2,
+     3
+    ],
+    "total": -11.43
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     5,
+     1
+    ],
+    "total": -11.1
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     5,
+     6
+    ],
+    "total": -11.1
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     0,
+     1
+    ],
+    "total": -9.55
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     8,
+     0
+    ],
+    "total": -9.35
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     8,
+     5
+    ],
+    "total": -9.35
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     10,
+     3
+    ],
+    "total": -9.35
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     5,
+     2
+    ],
+    "total": -8.9
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     5,
+     3
+    ],
+    "total": -8.9
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     10,
+     0
+    ],
+    "total": -8.6
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     7,
+     1
+    ],
+    "total": -8.28
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     7,
+     6
+    ],
+    "total": -8.28
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     1,
+     2
+    ],
+    "total": -8.1
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     1,
+     3
+    ],
+    "total": -8.1
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     10,
+     6
+    ],
+    "total": -7.95
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     4,
+     1
+    ],
+    "total": -7.85
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     4,
+     6
+    ],
+    "total": -7.85
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     2,
+     2
+    ],
+    "total": -7.83
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     2,
+     3
+    ],
+    "total": -7.83
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     5,
+     1
+    ],
+    "total": -7.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     5,
+     6
+    ],
+    "total": -7.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     0,
+     4
+    ],
+    "total": -6.7
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     1,
+     1
+    ],
+    "total": -6.7
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     1,
+     6
+    ],
+    "total": -6.7
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     0,
+     1
+    ],
+    "total": -5.95
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     8,
+     0
+    ],
+    "total": -5.75
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     8,
+     5
+    ],
+    "total": -5.75
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     10,
+     3
+    ],
+    "total": -5.75
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     7,
+     1
+    ],
+    "total": -4.68
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     7,
+     6
+    ],
+    "total": -4.68
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     9,
+     1
+    ],
+    "total": -4.6
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     9,
+     6
+    ],
+    "total": -4.6
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     1,
+     2
+    ],
+    "total": -4.5
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     1,
+     3
+    ],
+    "total": -4.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     10,
+     6
+    ],
+    "total": -4.35
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     3,
+     1
+    ],
+    "total": -3.3
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     0,
+     4
+    ],
+    "total": -3.1
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     1,
+     1
+    ],
+    "total": -3.1
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     1,
+     6
+    ],
+    "total": -3.1
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     4,
+     2
+    ],
+    "total": -1.85
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     4,
+     3
+    ],
+    "total": -1.85
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     5,
+     2
+    ],
+    "total": -1.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     5,
+     3
+    ],
+    "total": -1.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     10,
+     0
+    ],
+    "total": -1.2
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     9,
+     1
+    ],
+    "total": -1.0
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     9,
+     6
+    ],
+    "total": -1.0
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     3,
+     4
+    ],
+    "total": -0.45
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     4,
+     1
+    ],
+    "total": -0.45
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     4,
+     6
+    ],
+    "total": -0.45
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     28.15,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     0,
+     2
+    ],
+    "total": 0.05
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     3,
+     1
+    ],
+    "total": 0.3
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     7,
+     2
+    ],
+    "total": 1.32
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     7,
+     3
+    ],
+    "total": 1.32
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     0,
+     1
+    ],
+    "total": 1.45
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     10,
+     3
+    ],
+    "total": 1.65
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     4,
+     2
+    ],
+    "total": 1.75
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     4,
+     3
+    ],
+    "total": 1.75
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     5,
+     2
+    ],
+    "total": 2.1
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     5,
+     3
+    ],
+    "total": 2.1
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     10,
+     0
+    ],
+    "total": 2.4
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     7,
+     1
+    ],
+    "total": 2.72
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     7,
+     6
+    ],
+    "total": 2.72
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     1,
+     2
+    ],
+    "total": 2.9
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     1,
+     3
+    ],
+    "total": 2.9
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     3,
+     4
+    ],
+    "total": 3.15
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     4,
+     1
+    ],
+    "total": 3.15
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     4,
+     6
+    ],
+    "total": 3.15
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     28.15,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     0,
+     2
+    ],
+    "total": 3.65
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     2,
+     4
+    ],
+    "total": 3.97
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     0,
+     4
+    ],
+    "total": 4.3
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     7,
+     2
+    ],
+    "total": 4.92
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     7,
+     3
+    ],
+    "total": 4.92
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     9,
+     2
+    ],
+    "total": 5.0
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     9,
+     3
+    ],
+    "total": 5.0
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     0,
+     1
+    ],
+    "total": 5.05
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     10,
+     3
+    ],
+    "total": 5.25
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     8,
+     1
+    ],
+    "total": 6.05
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     8,
+     6
+    ],
+    "total": 6.05
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     28.15,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     3,
+     2
+    ],
+    "total": 6.3
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     7,
+     1
+    ],
+    "total": 6.32
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     7,
+     6
+    ],
+    "total": 6.32
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     9,
+     1
+    ],
+    "total": 6.4
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     9,
+     6
+    ],
+    "total": 6.4
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     1,
+     2
+    ],
+    "total": 6.5
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     1,
+     3
+    ],
+    "total": 6.5
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     6,
+     0
+    ],
+    "total": 6.65
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     6,
+     5
+    ],
+    "total": 6.65
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     2,
+     4
+    ],
+    "total": 7.57
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     3,
+     1
+    ],
+    "total": 7.7
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     0,
+     4
+    ],
+    "total": 7.9
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     9,
+     2
+    ],
+    "total": 8.6
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     9,
+     3
+    ],
+    "total": 8.6
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     4,
+     2
+    ],
+    "total": 9.15
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     4,
+     3
+    ],
+    "total": 9.15
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     8,
+     1
+    ],
+    "total": 9.65
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     8,
+     6
+    ],
+    "total": 9.65
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     28.15,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     3,
+     2
+    ],
+    "total": 9.9
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     9,
+     1
+    ],
+    "total": 10.0
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     9,
+     6
+    ],
+    "total": 10.0
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     6,
+     0
+    ],
+    "total": 10.25
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     6,
+     5
+    ],
+    "total": 10.25
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     3,
+     4
+    ],
+    "total": 10.55
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     28.15,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     0,
+     2
+    ],
+    "total": 11.05
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     3,
+     1
+    ],
+    "total": 11.3
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     7,
+     2
+    ],
+    "total": 12.32
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     7,
+     3
+    ],
+    "total": 12.32
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     4,
+     2
+    ],
+    "total": 12.75
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     4,
+     3
+    ],
+    "total": 12.75
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     5,
+     4
+    ],
+    "total": 13.9
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     3,
+     4
+    ],
+    "total": 14.15
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     10,
+     1
+    ],
+    "total": 14.2
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     28.15,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     0,
+     2
+    ],
+    "total": 14.65
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     2,
+     4
+    ],
+    "total": 14.97
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     8,
+     2
+    ],
+    "total": 15.65
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     8,
+     3
+    ],
+    "total": 15.65
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     7,
+     2
+    ],
+    "total": 15.92
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     7,
+     3
+    ],
+    "total": 15.92
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     9,
+     2
+    ],
+    "total": 16.0
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     9,
+     3
+    ],
+    "total": 16.0
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     8,
+     1
+    ],
+    "total": 17.05
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     8,
+     6
+    ],
+    "total": 17.05
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     10,
+     4
+    ],
+    "total": 17.05
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     28.15,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     3,
+     2
+    ],
+    "total": 17.3
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     5,
+     4
+    ],
+    "total": 17.5
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     6,
+     0
+    ],
+    "total": 17.65
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     6,
+     5
+    ],
+    "total": 17.65
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     10,
+     1
+    ],
+    "total": 17.8
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     1,
+     4
+    ],
+    "total": 18.3
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -12.5,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     2,
+     4
+    ],
+    "total": 18.57
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     8,
+     2
+    ],
+    "total": 19.25
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     8,
+     3
+    ],
+    "total": 19.25
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     9,
+     2
+    ],
+    "total": 19.6
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     9,
+     3
+    ],
+    "total": 19.6
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     8,
+     1
+    ],
+    "total": 20.65
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     8,
+     6
+    ],
+    "total": 20.65
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     10,
+     4
+    ],
+    "total": 20.65
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     28.15,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     3,
+     2
+    ],
+    "total": 20.9
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     6,
+     0
+    ],
+    "total": 21.25
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     6,
+     5
+    ],
+    "total": 21.25
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     1,
+     4
+    ],
+    "total": 21.9
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     28.15,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     10,
+     2
+    ],
+    "total": 23.8
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     4,
+     4
+    ],
+    "total": 24.55
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     5,
+     4
+    ],
+    "total": 24.9
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     10,
+     1
+    ],
+    "total": 25.2
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     8,
+     2
+    ],
+    "total": 26.65
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     8,
+     3
+    ],
+    "total": 26.65
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     28.15,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     10,
+     2
+    ],
+    "total": 27.4
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     7,
+     4
+    ],
+    "total": 27.72
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     10,
+     4
+    ],
+    "total": 28.05
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     4,
+     4
+    ],
+    "total": 28.15
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     -6.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     5,
+     4
+    ],
+    "total": 28.5
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     -20.0,
+     28.15,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     10,
+     1
+    ],
+    "total": 28.8
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     1,
+     4
+    ],
+    "total": 29.3
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     8,
+     2
+    ],
+    "total": 30.25
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     8,
+     3
+    ],
+    "total": 30.25
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     7,
+     4
+    ],
+    "total": 31.32
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     9,
+     4
+    ],
+    "total": 31.4
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     10,
+     4
+    ],
+    "total": 31.65
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -12.5,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     1,
+     4
+    ],
+    "total": 32.9
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     6,
+     1
+    ],
+    "total": 33.05
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     6,
+     6
+    ],
+    "total": 33.05
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     28.15,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     10,
+     2
+    ],
+    "total": 34.8
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     9,
+     4
+    ],
+    "total": 35.0
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     4,
+     4
+    ],
+    "total": 35.55
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     6,
+     1
+    ],
+    "total": 36.65
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     6,
+     6
+    ],
+    "total": 36.65
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     28.15,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     10,
+     2
+    ],
+    "total": 38.4
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     7,
+     4
+    ],
+    "total": 38.72
+   },
+   {
+    "bet_profits": [
+     15.0,
+     -6.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     4,
+     4
+    ],
+    "total": 39.15
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     8,
+     4
+    ],
+    "total": 42.05
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     3.67,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     7,
+     4
+    ],
+    "total": 42.32
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     9,
+     4
+    ],
+    "total": 42.4
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     6,
+     2
+    ],
+    "total": 42.65
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     6,
+     3
+    ],
+    "total": 42.65
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     6,
+     1
+    ],
+    "total": 44.05
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     -20.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     6,
+     6
+    ],
+    "total": 44.05
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     8,
+     4
+    ],
+    "total": 45.65
+   },
+   {
+    "bet_profits": [
+     -10.0,
+     11.25,
+     7.35,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     9,
+     4
+    ],
+    "total": 46.0
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     6,
+     2
+    ],
+    "total": 46.25
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     6,
+     3
+    ],
+    "total": 46.25
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     6,
+     1
+    ],
+    "total": 47.65
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     -20.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     6,
+     6
+    ],
+    "total": 47.65
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     8,
+     4
+    ],
+    "total": 53.05
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     6,
+     2
+    ],
+    "total": 53.65
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     6,
+     3
+    ],
+    "total": 53.65
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     -3.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     8,
+     4
+    ],
+    "total": 56.65
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     6,
+     2
+    ],
+    "total": 57.25
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     -8.0
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     6,
+     3
+    ],
+    "total": 57.25
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "no"
+    ],
+    "match_scenarios": [
+     6,
+     4
+    ],
+    "total": 69.05
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     -2.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "no"
+    ],
+    "match_scenarios": [
+     6,
+     4
+    ],
+    "total": 72.65
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     16.0,
+     -5.0,
+     -4.0,
+     2.4,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "no",
+     "yes"
+    ],
+    "match_scenarios": [
+     6,
+     4
+    ],
+    "total": 80.05
+   },
+   {
+    "bet_profits": [
+     15.0,
+     11.25,
+     -7.0,
+     24.0,
+     16.0,
+     -5.0,
+     8.0,
+     -6.0,
+     9.0,
+     18.4
+    ],
+    "events": [
+     "yes",
+     "yes"
+    ],
+    "match_scenarios": [
+     6,
+     4
+    ],
+    "total": 83.65
+   }
+  ],
+  "worst_case": -69.1
+ },
+ "settled_event": {
+  "best_case": 24.0,
+  "bets": [
+   {
+    "id": 2,
+    "legs": [
+     {
+      "away_team": "Chelsea",
+      "description": "next corner: arsenal",
+      "home_team": "Arsenal",
+      "id": 2,
+      "line": null,
+      "market": "custom",
+      "match_id": 1,
+      "match_label": "Arsenal vs Chelsea",
+      "selection": "yes"
+     },
+     {
+      "away_team": "Everton",
+      "description": null,
+      "home_team": "Liverpool",
+      "id": 3,
+      "line": 0.25,
+      "market": "handicap",
+      "match_id": 2,
+      "match_label": "Liverpool vs Everton",
+      "selection": "home"
+     }
+    ],
+    "stake": 10.0
+   }
+  ],
+  "events": [],
+  "matches": [
+   {
+    "label": "Liverpool vs Everton",
+    "leg_ids": [
+     3
+    ],
+    "match_id": 2,
+    "scenarios": [
+     {
+      "example_scores": [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        1
+       ],
+       [
+        2,
+        2
+       ],
+       [
+        3,
+        3
+       ],
+       [
+        4,
+        4
+       ]
+      ],
+      "leg_results": {
+       "3": "half_win"
+      },
+      "score_count": 11
+     },
+     {
+      "example_scores": [
+       [
+        1,
+        0
+       ],
+       [
+        2,
+        0
+       ],
+       [
+        2,
+        1
+       ],
+       [
+        3,
+        0
+       ],
+       [
+        3,
+        1
+       ]
+      ],
+      "leg_results": {
+       "3": "win"
+      },
+      "score_count": 55
+     },
+     {
+      "example_scores": [
+       [
+        0,
+        1
+       ],
+       [
+        0,
+        2
+       ],
+       [
+        1,
+        2
+       ],
+       [
+        0,
+        3
+       ],
+       [
+        1,
+        3
+       ]
+      ],
+      "leg_results": {
+       "3": "lose"
+      },
+      "score_count": 55
+     }
+    ]
+   }
+  ],
+  "max_goals_per_team": 10,
+  "open_bet_count": 1,
+  "open_stake": 10.0,
+  "scenario_count": 3,
+  "scenarios": [
+   {
+    "bet_profits": [
+     -10.0
+    ],
+    "events": [],
+    "match_scenarios": [
+     2
+    ],
+    "total": -10.0
+   },
+   {
+    "bet_profits": [
+     17.0
+    ],
+    "events": [],
+    "match_scenarios": [
+     0
+    ],
+    "total": 17.0
+   },
+   {
+    "bet_profits": [
+     24.0
+    ],
+    "events": [],
+    "match_scenarios": [
+     1
+    ],
+    "total": 24.0
+   }
+  ],
+  "worst_case": -10.0
+ },
+ "single": {
+  "best_case": 15.0,
+  "bets": [
+   {
+    "id": 1,
+    "legs": [
+     {
+      "away_team": "Chelsea",
+      "description": null,
+      "home_team": "Arsenal",
+      "id": 1,
+      "line": null,
+      "market": "match_result",
+      "match_id": 1,
+      "match_label": "Arsenal vs Chelsea",
+      "selection": "home"
+     }
+    ],
+    "stake": 10.0
+   }
+  ],
+  "events": [],
+  "matches": [
+   {
+    "label": "Arsenal vs Chelsea",
+    "leg_ids": [
+     1
+    ],
+    "match_id": 1,
+    "scenarios": [
+     {
+      "example_scores": [
+       [
+        0,
+        0
+       ],
+       [
+        0,
+        1
+       ],
+       [
+        1,
+        1
+       ],
+       [
+        0,
+        2
+       ],
+       [
+        1,
+        2
+       ]
+      ],
+      "leg_results": {
+       "1": "lose"
+      },
+      "score_count": 66
+     },
+     {
+      "example_scores": [
+       [
+        1,
+        0
+       ],
+       [
+        2,
+        0
+       ],
+       [
+        2,
+        1
+       ],
+       [
+        3,
+        0
+       ],
+       [
+        3,
+        1
+       ]
+      ],
+      "leg_results": {
+       "1": "win"
+      },
+      "score_count": 55
+     }
+    ]
+   }
+  ],
+  "max_goals_per_team": 10,
+  "open_bet_count": 1,
+  "open_stake": 10.0,
+  "scenario_count": 2,
+  "scenarios": [
+   {
+    "bet_profits": [
+     -10.0
+    ],
+    "events": [],
+    "match_scenarios": [
+     0
+    ],
+    "total": -10.0
+   },
+   {
+    "bet_profits": [
+     15.0
+    ],
+    "events": [],
+    "match_scenarios": [
+     1
+    ],
+    "total": 15.0
+   }
+  ],
+  "worst_case": -10.0
+ }
+}
