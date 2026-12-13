@@ -17,3 +17,6 @@ dist/
 *.db
 data/cache/
 data/raw/
+
+# OddsPapi captures: their terms forbid redistributing the data. Never commit.
+backend/data/oddspapi_samples/

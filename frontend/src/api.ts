@@ -53,6 +53,7 @@ export interface Match {
   home_goals: number | null
   away_goals: number | null
   leg_count: number
+  oddspapi_fixture_id: string | null // linked on the Markets tab
 }
 
 export interface Leg {
@@ -219,6 +220,103 @@ export interface HedgeResult {
   matches: UncertainMatch[]
   events: CustomEvent[]
   scenarios: HedgeScenario[] // worst "after" first
+}
+
+// --- Markets (OddsPapi pre-match prices, fetched by the backend) ----------------------
+
+export interface MarketsQuota {
+  limit: number
+  used: number
+  remaining: number
+  reserve: number // Counterpress won't spend the last `reserve` requests
+  resets_at: string
+}
+
+export interface MarketsStatus {
+  configured: boolean
+  setup_hint: string | null
+  quota: MarketsQuota | null
+  error: string | null
+}
+
+export interface BookmakerChoice {
+  available: string[] | null // null when OddsPapi isn't configured or reachable
+  selected: string[]
+  error: string | null
+}
+
+export interface OddsPapiFixture {
+  fixture_id: string
+  home: string | null
+  away: string | null
+  tournament: string | null
+  category: string | null
+  start_time: string | null
+  status: string | null
+  has_odds: boolean
+  has_pinnacle: boolean
+}
+
+export interface FixtureList {
+  match_id: number
+  date_from: string
+  date_to: string
+  fetched_at: string
+  from_cache: boolean
+  fixtures: OddsPapiFixture[]
+}
+
+export interface PriceQuote {
+  bookmaker: string
+  price: number
+  changed_at: string | null
+  hours_since_change: number | null
+  stale: boolean // hasn't moved in over 24 h: flagged, not hidden
+}
+
+export type MarketKind = 'match_result' | 'over_under' | 'handicap' | 'btts'
+
+export interface MarketOutcome {
+  selection: string
+  line: number | null // as the selected side sees it
+  best: PriceQuote | null // best among YOUR bookmakers
+  pinnacle: PriceQuote | null
+  fair_prob: number | null
+  fair_price: number | null
+  edge: number | null // best price x fair probability - 1
+}
+
+export interface MarketTable {
+  market_id: number
+  kind: MarketKind
+  line: number | null // goals line, or the HOME handicap
+  outcomes: MarketOutcome[]
+}
+
+export interface LegEdge {
+  leg_id: number
+  bet_id: number
+  in_parlay: boolean
+  market: Market
+  selection: string
+  line: number | null
+  odds_decimal: number
+  found: boolean
+  fair_price: number | null
+  edge: number | null // your odds x fair probability - 1
+  best: PriceQuote | null
+}
+
+export interface MarketOdds {
+  match_id: number
+  fixture_id: string
+  fetched_at: string
+  minutes_old: number
+  from_cache: boolean
+  requested_bookmakers: string[]
+  my_bookmakers: string[]
+  markets: MarketTable[]
+  your_legs: LegEdge[]
 }
 
 // --- Fetch helpers --------------------------------------------------------------

@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
@@ -219,6 +219,46 @@ def build_match_scenarios(
 
 
 # ---------------------------------------------------------------------------
+# What's already decided
+# ---------------------------------------------------------------------------
+
+def _known_results(
+    bets: Sequence[PortfolioBet], events_by_key: Mapping[EventKey, CustomEvent]
+) -> tuple[dict[int, LegResult | None], tuple[PortfolioBet, ...]]:
+    """Every leg's result so far (None = still uncertain), and the bets that are still open."""
+
+    def known_outcome(leg: PortfolioLeg) -> MatchOutcome:
+        # A custom leg takes its event's result, which may come from another leg of the event.
+        if leg.spec.market != "custom":
+            return leg.known
+        event = events_by_key[event_key(leg.match_id, leg.spec.description)]
+        if event.conflicting:
+            # No single answer for the event, so each leg keeps its own result. That's only
+            # used to find out whether its bet is open; compute_exposure raises if it is.
+            return leg.known
+        return replace(leg.known, custom_result=event.result)
+
+    fixed: dict[int, LegResult | None] = {
+        leg.id: settle_leg(leg.spec, known_outcome(leg)) for bet in bets for leg in bet.legs
+    }
+    open_bets = tuple(
+        bet for bet in bets
+        if bet_payout(bet.stake_cents / 100, [(leg.spec.odds, fixed[leg.id]) for leg in bet.legs]) is None
+    )
+    return fixed, open_bets
+
+
+def open_bets_with_results(
+    bets: Sequence[PortfolioBet],
+) -> tuple[tuple[PortfolioBet, ...], dict[int, LegResult | None]]:
+    """The open bets, and each leg's result so far. Same rules as compute_exposure, but without
+    building any scenarios (so it can't hit the scenario cap)."""
+    events_by_key = {e.key: e for e in find_custom_events(bets)}
+    fixed, open_bets = _known_results(bets, events_by_key)
+    return open_bets, fixed
+
+
+# ---------------------------------------------------------------------------
 # Step 3: put it all together
 # ---------------------------------------------------------------------------
 
@@ -244,27 +284,7 @@ def compute_exposure(
 
     all_events = find_custom_events(bets, candidates)
     events_by_key = {e.key: e for e in all_events}
-
-    def known_outcome(leg: PortfolioLeg) -> MatchOutcome:
-        # A custom leg takes its event's result, which may come from another leg of the event.
-        if leg.spec.market != "custom":
-            return leg.known
-        event = events_by_key[event_key(leg.match_id, leg.spec.description)]
-        if event.conflicting:
-            # No single answer for the event, so each leg keeps its own result. That's only
-            # used to find out whether its bet is open; if it is, we raise below.
-            return leg.known
-        return replace(leg.known, custom_result=event.result)
-
-    # What every leg is already known to be (None = still uncertain).
-    fixed: dict[int, LegResult | None] = {
-        leg.id: settle_leg(leg.spec, known_outcome(leg)) for bet in bets for leg in bet.legs
-    }
-
-    open_bets = tuple(
-        bet for bet in bets
-        if bet_payout(bet.stake_cents / 100, [(leg.spec.odds, fixed[leg.id]) for leg in bet.legs]) is None
-    )
+    fixed, open_bets = _known_results(bets, events_by_key)
     # Candidates count as "open" legs: they're bets you could still place.
     open_leg_ids = {leg.id for bet in open_bets for leg in bet.legs} | candidate_ids
 

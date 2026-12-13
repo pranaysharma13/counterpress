@@ -13,12 +13,16 @@ browser.
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from app.api.betslip import router as betslip_router
 from app.api.calculator import router as calculator_router
 from app.api.exposure import router as exposure_router
+from app.api.markets import router as markets_router
 from app.api.optimizer import router as optimizer_router
+from app.data.market_data import MarketDataError
+from app.data.oddspapi_client import OddsPapiError
 from app.db import create_tables
 
 
@@ -41,3 +45,16 @@ app.include_router(calculator_router)
 app.include_router(betslip_router)
 app.include_router(exposure_router)
 app.include_router(optimizer_router)
+app.include_router(markets_router)
+
+
+@app.exception_handler(OddsPapiError)
+def oddspapi_error(_request: Request, exc: OddsPapiError) -> JSONResponse:
+    # The message was built without the API key (see oddspapi_client.redact).
+    # 503 = not configured, 429 = quota guard, 502 = OddsPapi failed.
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
+
+
+@app.exception_handler(MarketDataError)
+def market_data_error(_request: Request, exc: MarketDataError) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(exc)})

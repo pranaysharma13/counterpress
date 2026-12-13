@@ -47,6 +47,7 @@ class MatchOut(BaseModel):
     home_goals: int | None
     away_goals: int | None
     leg_count: int
+    oddspapi_fixture_id: str | None  # linked on the Markets tab
 
 
 class ScoreIn(BaseModel):
@@ -122,6 +123,7 @@ def _match_out(m: Match, leg_count: int) -> MatchOut:
         home_goals=m.home_goals,
         away_goals=m.away_goals,
         leg_count=leg_count,
+        oddspapi_fixture_id=m.oddspapi_fixture_id,
     )
 
 

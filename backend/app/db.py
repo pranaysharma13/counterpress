@@ -2,18 +2,30 @@
 
 The database file lives at backend/counterpress.db by default (it's gitignored
 by the *.db rule). Set COUNTERPRESS_DB_URL to use a different database.
+
+The default path is absolute, built from this file's location, so starting the server
+from another folder doesn't quietly create a second, empty database there.
 """
 
 from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from pathlib import Path
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-DATABASE_URL = os.environ.get("COUNTERPRESS_DB_URL", "sqlite:///./counterpress.db")
+BACKEND_DIR = Path(__file__).resolve().parent.parent  # .../backend
+
+
+def default_database_url() -> str:
+    """COUNTERPRESS_DB_URL if set, otherwise backend/counterpress.db as an absolute path."""
+    return os.environ.get("COUNTERPRESS_DB_URL") or f"sqlite:///{BACKEND_DIR / 'counterpress.db'}"
+
+
+DATABASE_URL = default_database_url()
 
 
 class Base(DeclarativeBase):

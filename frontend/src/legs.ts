@@ -102,3 +102,50 @@ export function draftToLegIn(d: LegDraft, prefix: string): LegIn | string {
     odds: d.odds,
   }
 }
+
+// --- "Use as hedge candidate" (Markets tab -> Hedge tab) -------------------------------------
+
+/** What the Markets tab passes to the Hedge tab (as router state) to pre-fill a candidate. */
+export interface HedgePrefill {
+  matchId: number
+  market: Market
+  selection: string
+  line: number | null
+  decimalOdds: number
+  bookmaker: string
+}
+
+/** Router state can be anything (e.g. after a reload), so check its shape before trusting it. */
+export function readHedgePrefill(state: unknown): HedgePrefill | null {
+  if (state === null || typeof state !== 'object' || !('hedgePrefill' in state)) return null
+  const p = state.hedgePrefill as Partial<HedgePrefill> | null
+  if (
+    !p ||
+    typeof p.matchId !== 'number' ||
+    typeof p.market !== 'string' ||
+    !MARKETS.includes(p.market) ||
+    typeof p.selection !== 'string' ||
+    typeof p.decimalOdds !== 'number' ||
+    typeof p.bookmaker !== 'string'
+  ) {
+    return null
+  }
+  return {
+    matchId: p.matchId,
+    market: p.market,
+    selection: p.selection,
+    line: typeof p.line === 'number' ? p.line : null,
+    decimalOdds: p.decimalOdds,
+    bookmaker: p.bookmaker,
+  }
+}
+
+export function draftFromPrefill(p: HedgePrefill): LegDraft {
+  return {
+    ...newLegDraft(String(p.matchId)),
+    market: p.market,
+    selection: p.selection,
+    line: p.line === null ? '' : String(p.line),
+    odds: { value: String(p.decimalOdds), format: 'decimal' },
+  }
+}
