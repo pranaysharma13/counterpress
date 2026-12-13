@@ -1,5 +1,5 @@
 // How legs are described in the UI, and the defaults used when building one.
-import type { Leg, LegResult, Market } from './api'
+import type { Leg, LegIn, LegResult, Market, OddsInputValue } from './api'
 
 export const MARKET_LABELS: Record<Market, string> = {
   match_result: 'Match result',
@@ -56,5 +56,49 @@ export function describeLeg(leg: LegLike): string {
       return `${team(leg.selection)} ${signedLine(leg.line ?? 0)} handicap`
     case 'custom':
       return `${leg.description} — ${yesNo}`
+  }
+}
+
+// --- Legs being typed (Bet Slip form and hedge candidates) ----------------------------------
+
+/** A leg while it's being typed. Everything is a string until we submit. */
+export interface LegDraft {
+  key: string
+  matchId: string
+  market: Market
+  selection: string
+  line: string
+  description: string
+  odds: OddsInputValue
+}
+
+export function newLegDraft(matchId: string): LegDraft {
+  return {
+    key: crypto.randomUUID(),
+    matchId,
+    market: 'match_result',
+    ...MARKET_DEFAULTS.match_result,
+    description: '',
+    odds: { value: '', format: 'american' },
+  }
+}
+
+/** Turn a typed leg into the request shape, or return an error message (prefixed, e.g. "Leg 2: "). */
+export function draftToLegIn(d: LegDraft, prefix: string): LegIn | string {
+  if (!d.matchId) return `${prefix}pick a match.`
+  if (!d.odds.value.trim()) return `${prefix}enter the odds.`
+
+  let line: number | null = null
+  if (MARKETS_WITH_LINE.includes(d.market)) {
+    line = Number(d.line)
+    if (d.line.trim() === '' || !Number.isFinite(line)) return `${prefix}the line must be a number (e.g. 2.5).`
+  }
+  return {
+    match_id: Number(d.matchId),
+    market: d.market,
+    selection: d.selection,
+    line,
+    description: d.market === 'custom' ? d.description : null,
+    odds: d.odds,
   }
 }

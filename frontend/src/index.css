@@ -643,3 +643,50 @@ button.link.expand {
   color: var(--muted);
   font-size: 0.8rem;
 }
+
+/* --- Hedge optimizer ------------------------------------------------------------ */
+
+.hedge-form {
+  margin-top: 16px;
+}
+.mode-picker {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 16px 0 12px;
+}
+.mode-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 0;
+}
+input.money-input {
+  width: 110px;
+}
+.results-card {
+  margin: 20px 0;
+}
+.hedge-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.hedge-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.hedge-list .confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.scenario-row.binding > td {
+  background: var(--negative-soft);
+}

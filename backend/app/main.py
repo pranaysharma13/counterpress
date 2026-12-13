@@ -18,6 +18,7 @@ from fastapi import FastAPI
 from app.api.betslip import router as betslip_router
 from app.api.calculator import router as calculator_router
 from app.api.exposure import router as exposure_router
+from app.api.optimizer import router as optimizer_router
 from app.db import create_tables
 
 
@@ -39,3 +40,4 @@ app = FastAPI(
 app.include_router(calculator_router)
 app.include_router(betslip_router)
 app.include_router(exposure_router)
+app.include_router(optimizer_router)

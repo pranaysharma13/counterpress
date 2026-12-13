@@ -4,6 +4,7 @@ import { apiRequest } from './api'
 import BetSlipPage from './pages/BetSlipPage'
 import CalculatorPage from './pages/CalculatorPage'
 import ExposurePage from './pages/ExposurePage'
+import HedgePage from './pages/HedgePage'
 
 type Health = 'checking' | 'ok' | 'down'
 
@@ -35,6 +36,7 @@ export default function App() {
         <nav className="tabs">
           <NavLink to="/bets">Bet Slip</NavLink>
           <NavLink to="/exposure">Exposure</NavLink>
+          <NavLink to="/hedge">Hedge</NavLink>
           <NavLink to="/calculator">Calculator</NavLink>
         </nav>
 
@@ -43,6 +45,7 @@ export default function App() {
             <Route path="/" element={<Navigate to="/bets" replace />} />
             <Route path="/bets" element={<BetSlipPage />} />
             <Route path="/exposure" element={<ExposurePage />} />
+            <Route path="/hedge" element={<HedgePage />} />
             <Route path="/calculator" element={<CalculatorPage />} />
             <Route path="*" element={<p className="empty">Page not found.</p>} />
           </Routes>
