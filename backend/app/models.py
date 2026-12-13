@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
-from sqlalchemy import CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, String
+from sqlalchemy import CheckConstraint, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -31,6 +31,8 @@ class Match(Base):
     home_goals: Mapped[int | None] = mapped_column(Integer, default=None)
     away_goals: Mapped[int | None] = mapped_column(Integer, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # The OddsPapi fixture this match is linked to (Markets tab), e.g. "id1000000000000001" (made-up).
+    oddspapi_fixture_id: Mapped[str | None] = mapped_column(String(40), default=None, index=True)
 
     legs: Mapped[list[Leg]] = relationship(back_populates="match")
 
@@ -38,6 +40,8 @@ class Match(Base):
         CheckConstraint("home_goals IS NULL OR home_goals >= 0", name="home_goals_non_negative"),
         CheckConstraint("away_goals IS NULL OR away_goals >= 0", name="away_goals_non_negative"),
         CheckConstraint("(home_goals IS NULL) = (away_goals IS NULL)", name="score_both_or_neither"),
+        # AUTOINCREMENT: a deleted id is never handed out again (SQLite would reuse the top one).
+        {"sqlite_autoincrement": True},
     )
 
     @property
@@ -59,7 +63,7 @@ class Bet(Base):
         back_populates="bet", cascade="all, delete-orphan", order_by="Leg.position"
     )
 
-    __table_args__ = (CheckConstraint("stake_cents > 0", name="stake_positive"),)
+    __table_args__ = (CheckConstraint("stake_cents > 0", name="stake_positive"), {"sqlite_autoincrement": True})
 
 
 class Leg(Base):
@@ -90,4 +94,58 @@ class Leg(Base):
     __table_args__ = (
         CheckConstraint("odds_decimal > 1", name="odds_above_one"),
         CheckConstraint("custom_result IS NULL OR custom_result IN ('yes', 'no')", name="custom_result_yes_no"),
+        {"sqlite_autoincrement": True},
     )
+
+
+# ---------------------------------------------------------------------------
+# OddsPapi caches and settings (Markets tab)
+#
+# These hold data from OddsPapi. They live only in the local database file (git-ignored):
+# OddsPapi's terms don't allow redistributing their data.
+# ---------------------------------------------------------------------------
+
+
+class OddsPapiFixtureList(Base):
+    """A cached /v4/fixtures result for one date range (only the fields we display)."""
+
+    __tablename__ = "oddspapi_fixture_lists"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    date_from: Mapped[date] = mapped_column(Date)
+    date_to: Mapped[date] = mapped_column(Date)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    fixtures_json: Mapped[str] = mapped_column(Text)
+
+    __table_args__ = (UniqueConstraint("date_from", "date_to", name="one_list_per_range"),)
+
+
+class OddsPapiOddsSnapshot(Base):
+    """The latest /v4/odds result for one fixture, trimmed to the markets we use."""
+
+    __tablename__ = "oddspapi_odds_snapshots"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fixture_id: Mapped[str] = mapped_column(String(40), unique=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    bookmakers: Mapped[str] = mapped_column(String(2000))  # the comma-separated list requested
+    odds_json: Mapped[str] = mapped_column(Text)
+
+
+class OddsPapiMarketDefinitions(Base):
+    """Cached /v4/markets definitions for the soccer markets we use (one row)."""
+
+    __tablename__ = "oddspapi_market_definitions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    definitions_json: Mapped[str] = mapped_column(Text)
+
+
+class AppSetting(Base):
+    """Small app-wide settings stored as JSON, e.g. key "my_bookmakers" -> ["bet365", "pinnacle"]."""
+
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value_json: Mapped[str] = mapped_column(Text)

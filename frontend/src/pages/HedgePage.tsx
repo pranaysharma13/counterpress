@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { apiCall } from '../api'
 import type { Bet, BetIn, HedgeCandidate, HedgeIn, HedgeMode, HedgeResult, LegIn, Match } from '../api'
 import LegEditor from '../components/betslip/LegEditor'
 import HedgeScenarioTable from '../components/hedge/HedgeScenarioTable'
 import { money, signedMoney } from '../format'
-import { describeLeg, draftToLegIn, newLegDraft } from '../legs'
+import { describeLeg, draftFromPrefill, draftToLegIn, newLegDraft, readHedgePrefill } from '../legs'
 import type { LegDraft } from '../legs'
 import { useResource } from '../useResource'
 
@@ -26,7 +26,9 @@ function parseMoney(text: string): number | null {
 
 export default function HedgePage() {
   const matches = useResource<Match[]>('/api/matches')
-  const [drafts, setDrafts] = useState<LegDraft[]>(() => [newLegDraft('')])
+  // "Use as hedge candidate" on the Markets tab opens this page with a pre-filled candidate.
+  const prefill = readHedgePrefill(useLocation().state)
+  const [drafts, setDrafts] = useState<LegDraft[]>(() => [prefill ? draftFromPrefill(prefill) : newLegDraft('')])
   const [mode, setMode] = useState<HedgeMode>('protect')
   const [budgetText, setBudgetText] = useState('50')
   const [floorText, setFloorText] = useState('0')
@@ -97,6 +99,12 @@ export default function HedgePage() {
         <p className="note">
           Hedging at bookmaker odds usually costs money on average. This buys certainty, not profit.
         </p>
+        {prefill && (
+          <p className="note good">
+            Candidate 1 is pre-filled from the Markets tab at {prefill.bookmaker}&apos;s price ({prefill.decimalOdds}).
+            Prices move: check it before you bet.
+          </p>
+        )}
 
         <form onSubmit={submit} className="hedge-form">
           {resolved.map((d, i) => (

@@ -17,6 +17,11 @@
   - **Guarantee at least $F**: the cheapest hedge that guarantees $F whatever happens. If that's impossible, it tells you the best worst case you can reach.
 
   You get a recommended stake per candidate, before/after numbers for every scenario, and a button that records a hedge on the Bet Slip.
+- **Markets** (optional, needs a free OddsPapi key): today's pre-match prices for a match you've bet on.
+  - Link your match to an OddsPapi fixture, pick the bookmakers you can bet at, then fetch odds on click.
+  - Per market (match result, over/under, Asian handicap, both teams to score): the best price among *your* bookmakers, Pinnacle's price, the fair price (Pinnacle with its margin removed) and the edge (price × fair probability − 1).
+  - Your open legs on the match get the same edge at the odds you took. Each price shows when it last moved, and prices that haven't moved in over 24 hours are flagged.
+  - "Use as hedge candidate" opens the Hedge optimizer pre-filled at that price.
 - **Calculator**: odds converter, bookmaker margin (vig) with fair probabilities, and a closed-form hedge calculator for one bet against its opposite (full, partial, or "guarantee at least").
 
 ## How it works
@@ -84,13 +89,16 @@ backend/
       hedge.py        closed-form two-outcome hedge calculator
       portfolio.py    exposure: scenarios and P/L of open bets
       optimizer.py    hedge optimizer (linear programs)
-    api/           thin FastAPI routes (bet slip, exposure, optimizer, calculator)
-    models.py      SQLAlchemy tables: matches, bets, legs (money in cents)
+      markets.py      parses OddsPapi odds: best price, fair price, edge
+    data/          the OddsPapi client (the only code that talks to it) and its caching
+    api/           thin FastAPI routes (bet slip, exposure, optimizer, markets, calculator)
+    models.py      SQLAlchemy tables: matches, bets, legs (money in cents), OddsPapi cache, settings
+  scripts/         capture_oddspapi.py: a one-off sample capture (output is git-ignored)
   tests/           pytest + Hypothesis
 frontend/
   src/
-    pages/         Bet Slip, Exposure, Hedge, Calculator
-    components/    forms, bet cards, scenario tables
+    pages/         Bet Slip, Exposure, Hedge, Markets, Calculator
+    components/    forms, bet cards, scenario tables, price tables
 ```
 
 ## Running it locally
@@ -107,7 +115,7 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-The interactive API docs are at **http://localhost:8000/docs**. Data is stored in `backend/counterpress.db`. Set `COUNTERPRESS_DB_URL` to use a different database.
+The interactive API docs are at **http://localhost:8000/docs**. Data is stored in `backend/counterpress.db`, wherever you start the server from. Set `COUNTERPRESS_DB_URL` to use a different database.
 
 **Frontend** (http://localhost:5173):
 
@@ -119,10 +127,39 @@ npm run dev
 
 Vite proxies `/api` to the backend, so the browser only ever talks to `localhost:5173`.
 
+### Live prices (optional)
+
+The Markets tab uses [OddsPapi](https://oddspapi.io). Everything else works without it; until a key is set, the Markets tab shows how to set one up.
+
+1. Get an API key from OddsPapi.
+2. Create `backend/.env` containing one line (the file is git-ignored; never commit it):
+
+   ```
+   ODDSPAPI_API_KEY=your-key-here
+   ```
+
+3. Start the backend with the env file:
+
+   ```bash
+   cd backend
+   uvicorn app.main:app --reload --port 8000 --env-file .env
+   ```
+
+The key stays on the server: only the backend calls OddsPapi, the browser never sees the key, and it is stripped from every error message and log line.
+
+**Quota.** Your plan has a monthly request limit (the free plan had 250 a month at the time of writing). The Markets tab always shows how many are left. To make requests last:
+
+- Checking the quota is free, and it is checked before every request that counts.
+- Counterpress refuses a request that would leave fewer than 10, so you keep a reserve.
+- Odds are only fetched when you click **Fetch odds** (1 request). Clicking again within 5 minutes, with the same bookmakers, reuses the last fetch for free.
+- Fixture lists are kept for 12 hours and market definitions for 30 days.
+
+**Data terms.** OddsPapi's terms don't allow redistributing their data. Prices are stored only in your local, git-ignored database, and no OddsPapi data is committed to this repository: the tests use hand-written data with made-up prices.
+
 ## Tests
 
 ```bash
-cd backend && pytest                       # about 200 tests, including property-based tests
+cd backend && pytest                       # about 250 tests, including property-based tests
 cd frontend && npx tsc -b && npm run lint  # type-check and lint
 ```
 
@@ -130,11 +167,11 @@ The testing approach is to **check clever code against a brute-force version of 
 
 - **Exposure grouping:** a Hypothesis test generates random bets (all markets, quarter lines, parlays, finished matches, custom events with differently spelled descriptions). It compares the grouped scenarios against a brute force that loops over every raw score with no grouping. Worst case, best case and the set of totals must match.
 - **Optimizer:** the LP is cross-checked against the closed-form hedge calculator. For one bet against its exact opposite, "Protect me" must equal the full hedge and "Guarantee at least" must equal `hedge_for_floor`, to the cent. A property test also checks that the LP's worst case is never beaten by a grid search over stakes in \$0.50 steps.
+- **No network in tests:** the OddsPapi client takes the function that performs HTTP requests as a parameter, so tests pass in a fake. That also lets them check that a fake API key never appears in any response or log line, even when an error message contains the full URL.
 - **No silent changes:** a golden-file test pins the exposure output to what it was before the optimizer refactor, byte for byte.
 
 ## Roadmap
 
-- **Market check:** fetch live odds from the OddsPapi API (from the backend only) to compare your prices and suggest hedge candidates.
 - **Goal model:** a Poisson model of goals per team, plus a simulator, to put probabilities and expected value on each scenario.
 - **Outcome predictor:** a machine-learning model for match outcomes, compared with the Poisson baseline.
 - **Hedge timing:** reinforcement learning to explore *when* to hedge during a match, not just how much.

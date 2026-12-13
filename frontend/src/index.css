@@ -690,3 +690,47 @@ input.money-input {
 .scenario-row.binding > td {
   background: var(--negative-soft);
 }
+
+/* --- Markets ---------------------------------------------------------------------- */
+
+.quota-bar {
+  margin: 0 0 16px;
+}
+.field.narrow-inline {
+  max-width: 420px;
+}
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 2px 0;
+}
+.fixture-linker {
+  margin: 4px 0 12px;
+}
+.fixture-list {
+  max-height: 420px;
+  overflow-y: auto;
+}
+.markets-card .form-actions .note {
+  margin: 0;
+}
+.market-section {
+  margin-top: 20px;
+}
+.market-section summary {
+  cursor: pointer;
+}
+.market-section h3 {
+  display: inline;
+  margin: 0 10px 0 0;
+  font-size: 1rem;
+}
+.badge.stale {
+  margin-left: 6px;
+  background: #fff4e0;
+  color: #8a5a00;
+  cursor: help;
+}
