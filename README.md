@@ -95,7 +95,7 @@ frontend/
 
 ## Running it locally
 
-You need Python 3.10+ (developed on 3.14) and a current Node.js LTS.
+You need Python 3.10+ (tested on 3.13 and 3.14) and a current Node.js LTS.
 
 **Backend** (http://localhost:8000):
 
@@ -141,7 +141,12 @@ The testing approach is to **check clever code against a brute-force version of 
 
 ## Disclaimer
 
-Counterpress is for learning and analysis only. It is **not financial or betting advice**, it doesn't place bets, and nothing here makes betting profitable. Gambling laws and age limits apply where you live (in Arizona, for example, you must be 21 or older to bet on sports). If gambling stops being fun, get help: in the US, call or text **1-800-GAMBLER**.
+Counterpress is for learning and analysis only. It is **not financial or betting advice**, it doesn't place bets, and nothing here makes betting profitable. Gambling laws and age limits apply where you live (in Arizona, for example, you must be 21 or older to bet on sports).
+
+If gambling stops being fun, help is available:
+
+- **Arizona:** call **1-800-NEXT-STEP** or text **NEXTSTEP** to **53342** ([problemgambling.az.gov](https://problemgambling.az.gov))
+- **National:** call **1-800-522-4700**, the National Problem Gambling Helpline ([ncpgambling.org](https://www.ncpgambling.org))
 
 ## License
 
