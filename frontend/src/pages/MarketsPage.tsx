@@ -8,6 +8,7 @@ import { fetchedAgo } from '../components/markets/marketsText'
 import OddsTables from '../components/markets/OddsTables'
 import QuotaBar from '../components/markets/QuotaBar'
 import type { HedgePrefill } from '../legs'
+import { useNow } from '../useNow'
 import { useResource } from '../useResource'
 
 /** The odds shown, tagged with the match they belong to (so switching matches never shows stale ones). */
@@ -15,16 +16,6 @@ interface Shown {
   matchId: number
   odds: MarketOdds | null
   reused: boolean // "Fetch odds" returned a snapshot under 5 minutes old, so no request was spent
-}
-
-/** The current time, updated every 30 seconds, for "fetched X min ago". */
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 30_000)
-    return () => clearInterval(id)
-  }, [])
-  return now
 }
 
 export default function MarketsPage() {
@@ -44,6 +35,8 @@ export default function MarketsPage() {
   const match = upcoming.find((m) => m.id === pickedId) ?? upcoming[0] ?? null
   const matchId = match?.id ?? null
   const linkedFixture = match?.oddspapi_fixture_id ?? null
+  // A known kick-off decides. Without one, entering a live score means the match has started.
+  const kickedOff = match !== null && (match.kickoff ? now >= Date.parse(match.kickoff) : match.has_live_score)
 
   // Show the last fetched odds for the linked match, if any (free: read from our database).
   useEffect(() => {
@@ -64,6 +57,7 @@ export default function MarketsPage() {
     try {
       const odds = await apiCall<MarketOdds>('POST', `/api/markets/matches/${match.id}/odds`)
       setShown({ matchId: match.id, odds, reused: odds.from_cache })
+      matches.reload() // the response can bring a new kick-off time
     } catch (err) {
       setFetchError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -134,7 +128,7 @@ export default function MarketsPage() {
                   type="button"
                   className="primary"
                   onClick={fetchOdds}
-                  disabled={!configured || mine.length === 0 || fetching}
+                  disabled={!configured || mine.length === 0 || fetching || kickedOff}
                 >
                   {fetching
                     ? 'Fetching…'
@@ -144,6 +138,12 @@ export default function MarketsPage() {
                 </button>
               </div>
             )}
+            {linkedFixture && kickedOff && (
+              <p className="note">
+                This match has kicked off, so no more odds are fetched: they would replace the last pre-match ones.
+                {odds && ' The prices below are pre-match and no longer on offer, so they can’t be sent to the Hedge tab.'}
+              </p>
+            )}
             {fetchError && <p className="error">{fetchError}</p>}
             {booksChanged && (
               <p className="note">
@@ -152,7 +152,7 @@ export default function MarketsPage() {
               </p>
             )}
 
-            {odds && <OddsTables odds={odds} match={match} onHedge={sendToHedge} />}
+            {odds && <OddsTables odds={odds} match={match} onHedge={kickedOff ? null : sendToHedge} />}
           </>
         )}
       </section>

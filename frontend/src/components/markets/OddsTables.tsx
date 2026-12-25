@@ -6,7 +6,7 @@ import { edgeClass, edgeText, hoursAgo, KIND_TITLES } from './marketsText'
 interface Props {
   odds: MarketOdds
   match: Match
-  onHedge: (prefill: HedgePrefill) => void
+  onHedge: ((prefill: HedgePrefill) => void) | null // null once the match has kicked off: these are pre-match prices
 }
 
 const KINDS: MarketKind[] = ['match_result', 'over_under', 'handicap', 'btts']
@@ -41,7 +41,7 @@ export default function OddsTables({ odds, match, onHedge }: Props) {
 
   const hedge = (kind: MarketKind, o: MarketOutcome) =>
     o.best &&
-    onHedge({
+    onHedge?.({
       matchId: match.id,
       market: kind,
       selection: o.selection,
@@ -66,7 +66,7 @@ export default function OddsTables({ odds, match, onHedge }: Props) {
                     Edge<span className="th-sub">your odds vs fair</span>
                   </th>
                   <th>
-                    Best now<span className="th-sub">your books</span>
+                    {onHedge ? 'Best now' : 'Best pre-match'}<span className="th-sub">your books</span>
                   </th>
                 </tr>
               </thead>
@@ -145,7 +145,7 @@ export default function OddsTables({ odds, match, onHedge }: Props) {
                         <Edge edge={o.edge} />
                       </td>
                       <td>
-                        {o.best && (
+                        {o.best && onHedge && (
                           <button type="button" className="link" onClick={() => hedge(kind, o)}>
                             Use as hedge candidate
                           </button>

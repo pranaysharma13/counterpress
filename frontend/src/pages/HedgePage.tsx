@@ -1,14 +1,17 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useLocation } from 'react-router'
 import { apiCall } from '../api'
-import type { Bet, BetIn, HedgeCandidate, HedgeIn, HedgeMode, HedgeProbability, HedgeResult, LegIn, Match } from '../api'
+import type { Bet, BetIn, HedgeCandidate, HedgeIn, HedgeMode, HedgeProbability, HedgeResult, LegIn, Match, ProbabilityBlock } from '../api'
 import LegEditor from '../components/betslip/LegEditor'
 import HedgeScenarioTable from '../components/hedge/HedgeScenarioTable'
+import LiveScores from '../components/probability/LiveScores'
+import { stage } from '../components/probability/liveText'
 import ProbabilityPanel from '../components/probability/ProbabilityPanel'
 import { money, signedMoney } from '../format'
 import { describeLeg, draftFromPrefill, draftToLegIn, newLegDraft, readHedgePrefill } from '../legs'
 import type { LegDraft } from '../legs'
+import { useRefreshWhenDue } from '../useRefreshWhenDue'
 import { useResource } from '../useResource'
 
 const MAX_CANDIDATES = 10
@@ -18,6 +21,8 @@ interface Outcome {
   result: HedgeResult
   sent: HedgeIn
   run: number // counts optimizer runs, so each new result starts with fresh buttons
+  recorded: boolean // a hedge from this result was added to the Bet Slip
+  outdated: boolean // something changed since, but the result was kept because of `recorded`
 }
 
 function parseMoney(text: string): number | null {
@@ -36,6 +41,7 @@ export default function HedgePage() {
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [running, setRunning] = useState(false)
+  const latestRun = useRef(0)
 
   // You can only hedge on matches that haven't finished.
   const open = (matches.data ?? []).filter((m) => m.home_goals === null)
@@ -46,6 +52,14 @@ export default function HedgePage() {
   const updateDraft = (key: string, d: LegDraft) => setDrafts((list) => list.map((x) => (x.key === key ? d : x)))
   const removeDraft = (key: string) => setDrafts((list) => list.filter((x) => x.key !== key))
   const addDraft = () => setDrafts((list) => [...list, newLegDraft(resolved.at(-1)?.matchId ?? firstMatch)])
+
+  // Before there's a result (or when a run fails), the panel still shows where probabilities come
+  // from, so a live score can always be entered or corrected here.
+  const candidateMatches = [...new Set(resolved.map((d) => d.matchId).filter(Boolean))].sort()
+  const sources = useResource<ProbabilityBlock>(
+    `/api/probability-sources?${candidateMatches.map((id) => `match_id=${id}`).join('&')}`,
+  )
+  const block = outcome && !outcome.outdated ? outcome.result.probability : sources.data
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -66,22 +80,39 @@ export default function HedgePage() {
       floor: mode === 'floor' ? floor : null,
       candidates,
     }
-    await run(body)
+    await run(body, true)
   }
 
-  async function run(body: HedgeIn) {
+  /** `asked` = the user pressed the button, so replace whatever is shown. */
+  async function run(body: HedgeIn, asked = false) {
+    const id = ++latestRun.current
     setError(null)
     setRunning(true)
     try {
       const result = await apiCall<HedgeResult>('POST', '/api/hedge-optimizer', body)
-      setOutcome((prev) => ({ result, sent: body, run: (prev?.run ?? 0) + 1 }))
+      if (id !== latestRun.current) return // a newer run has started
+      setOutcome((prev) =>
+        prev?.recorded && !asked
+          ? { ...prev, outdated: true } // recorded while this was running
+          : { result, sent: body, run: (prev?.run ?? 0) + 1, recorded: false, outdated: false },
+      )
     } catch (err) {
-      setOutcome(null)
+      if (id !== latestRun.current) return
+      setOutcome((prev) => (prev?.recorded && !asked ? { ...prev, outdated: true } : null))
       setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setRunning(false)
+      if (id === latestRun.current) setRunning(false)
     }
   }
+
+  /** Something the numbers depend on changed: a live score, a source, or an entry got too old. */
+  function refresh() {
+    sources.reload()
+    if (outcome && !outcome.recorded) void run(outcome.sent)
+    // Running again would swap "Added as bet #12" for a fresh button, and invite adding it twice.
+    if (outcome?.recorded) setOutcome({ ...outcome, outdated: true })
+  }
+  useRefreshWhenDue(block, refresh)
 
   if (matches.error) return <p className="error banner">{matches.error}</p>
   if (!matches.data) return <p className="muted">Loading…</p>
@@ -104,6 +135,12 @@ export default function HedgePage() {
         <p className="note">
           Hedging at bookmaker odds usually costs money on average. This buys certainty, not profit.
         </p>
+        {block?.matches.some((m) => m.kickoff_status === 'started' && candidateMatches.includes(String(m.match_id))) && (
+          <p className="note">
+            One of these matches has kicked off. Type the odds on offer now: pre-match odds no longer exist, and using
+            them would make a hedge look better than it is.
+          </p>
+        )}
         {prefill && (
           <p className="note good">
             Candidate 1 is pre-filled from the Markets tab at {prefill.bookmaker}&apos;s price ({prefill.decimalOdds}).
@@ -174,15 +211,31 @@ export default function HedgePage() {
         </form>
       </section>
 
-      {outcome && <Results key={outcome.run} outcome={outcome} />}
-      {/* Outside Results, so an open team picker survives the re-run it causes. */}
-      {outcome && <ProbabilityPanel block={outcome.result.probability} onChanged={() => run(outcome.sent)} />}
+      {outcome && (
+        <Results
+          key={outcome.run}
+          outcome={outcome}
+          onRecord={() => setOutcome((prev) => prev && { ...prev, recorded: true })}
+        />
+      )}
+      {/* Outside Results, so an open form survives the re-run it causes. */}
+      {sources.error && !block && <p className="error banner">{sources.error}</p>}
+      {block && (block.matches.length > 0 || block.events.length > 0) && (
+        <ProbabilityPanel block={block} onChanged={refresh} />
+      )}
     </>
   )
 }
 
-function Results({ outcome }: { outcome: Outcome }) {
-  const { result, sent } = outcome
+/** The same result without its probabilities, once they no longer hold. */
+function withoutProbabilities(result: HedgeResult): HedgeResult {
+  const hidden = { scenario_probabilities: null, expected_before: null, expected_after: null, average_cost: null }
+  return { ...result, probability: { ...result.probability, ...hidden } }
+}
+
+function Results({ outcome, onRecord }: { outcome: Outcome; onRecord: () => void }) {
+  const { sent, outdated } = outcome
+  const result = outdated ? withoutProbabilities(outcome.result) : outcome.result
   const used = result.candidates.map((c, j) => ({ c, j })).filter(({ c }) => c.stake > 0)
   const unused = result.candidates.filter((c) => c.stake === 0)
 
@@ -190,6 +243,12 @@ function Results({ outcome }: { outcome: Outcome }) {
     <>
       <section className="card wide results-card">
         <h2>Recommended hedges</h2>
+        {outdated && (
+          <p className="note bad">
+            This result is out of date: a score, a source or the time has changed since. It stays here because
+            you&apos;ve recorded a hedge from it. Run the optimizer again for new numbers that include that hedge.
+          </p>
+        )}
         {!result.floor_met && (
           <p className="note bad">
             Rounding the stakes to whole cents leaves the worst case at {signedMoney(result.worst_after)}, just under the
@@ -201,7 +260,7 @@ function Results({ outcome }: { outcome: Outcome }) {
         ) : (
           <ul className="hedge-list">
             {used.map(({ c, j }) => (
-              <HedgeRow key={c.leg_id} candidate={c} legIn={sent.candidates[j]} />
+              <HedgeRow key={c.leg_id} candidate={c} legIn={sent.candidates[j]} onRecord={onRecord} />
             ))}
           </ul>
         )}
@@ -225,6 +284,8 @@ function Results({ outcome }: { outcome: Outcome }) {
         </div>
       </dl>
 
+      {!outdated && <LiveScores block={result.probability} />}
+
       <ExpectedTiles p={result.probability} />
 
       <section className="card wide exposure-card">
@@ -245,9 +306,9 @@ function ExpectedTiles({ p }: { p: HedgeProbability }) {
   const cost = p.average_cost
   return (
     <dl className="tiles two">
-      <BeforeAfterTile label="Expected P/L (pre-match)" before={p.expected_before} after={p.expected_after} />
+      <BeforeAfterTile label={`Expected P/L (${stage(p.in_play)})`} before={p.expected_before} after={p.expected_after} />
       <div className="tile">
-        <dt>Price of certainty (pre-match)</dt>
+        <dt>Price of certainty ({stage(p.in_play)})</dt>
         <dd>{money(Math.abs(cost))}</dd>
         <dd className="tile-sub">
           {cost > 0 && `this hedge costs ${money(cost)} on average`}
@@ -270,7 +331,7 @@ function BeforeAfterTile({ label, before, after }: { label: string; before: numb
 }
 
 /** One recommended hedge, with "Add to Bet Slip" (records it as a real single bet). */
-function HedgeRow({ candidate, legIn }: { candidate: HedgeCandidate; legIn: LegIn }) {
+function HedgeRow({ candidate, legIn, onRecord }: { candidate: HedgeCandidate; legIn: LegIn; onRecord: () => void }) {
   const [step, setStep] = useState<'idle' | 'confirm' | 'saving'>('idle')
   const [added, setAdded] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -278,6 +339,7 @@ function HedgeRow({ candidate, legIn }: { candidate: HedgeCandidate; legIn: LegI
   async function add() {
     setStep('saving')
     setError(null)
+    onRecord() // before the request, so an automatic refresh can't replace this row while it's saving
     const body: BetIn = { stake: candidate.stake, bookmaker: null, note: 'Hedge from the optimizer', legs: [legIn] }
     try {
       const bet = await apiCall<Bet>('POST', '/api/bets', body)

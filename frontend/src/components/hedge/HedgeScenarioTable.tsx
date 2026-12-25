@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import type { HedgeResult } from '../../api'
 import { chance, money, signedMoney } from '../../format'
+import { stage } from '../probability/liveText'
 import { describeLeg } from '../../legs'
 import { DimensionCells, DimensionHeaders, ExpandButton, ShowAllFooter } from '../exposure/scenarioParts'
 import { describeBet, legMap, tone, useScenarioRows } from '../exposure/scenarioText'
@@ -28,7 +29,7 @@ export default function HedgeScenarioTable({ result }: Props) {
               <DimensionHeaders matches={result.matches} events={result.events} />
               {probs && (
                 <th>
-                  Chance<span className="th-sub">pre-match</span>
+                  Chance<span className="th-sub">{stage(result.probability.in_play)}</span>
                 </th>
               )}
               <th>Before</th>

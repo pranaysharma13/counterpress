@@ -781,7 +781,7 @@ input.money-input {
 .probability-main {
   display: flex;
   flex-direction: column;
-  flex: 1 1 280px;
+  flex: 1 1 420px;
 }
 .probability-goals,
 .event-estimate {
@@ -918,4 +918,26 @@ input.money-input {
   .team-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* --- Live scores -------------------------------------------------------------------- */
+
+.live-scores {
+  list-style: none;
+  margin: 0 0 20px;
+  /* Between two rows of tiles, so it needs a card's look to stand out from the page. */
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+.live-form {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+.live-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0 12px;
+  align-items: end;
 }

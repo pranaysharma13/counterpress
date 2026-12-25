@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import type { Exposure } from '../../api'
 import { chance, money, signedMoney } from '../../format'
+import { stage } from '../probability/liveText'
 import { DimensionCells, DimensionHeaders, ExpandButton, ShowAllFooter } from './scenarioParts'
 import { describeBet, legMap, tone, useScenarioRows } from './scenarioText'
 
@@ -25,7 +26,7 @@ export default function ScenarioTable({ exposure }: Props) {
               <DimensionHeaders matches={exposure.matches} events={exposure.events} />
               {probs && (
                 <th>
-                  Chance<span className="th-sub">pre-match</span>
+                  Chance<span className="th-sub">{stage(exposure.probability?.in_play ?? false)}</span>
                 </th>
               )}
               <th>Total P/L</th>
