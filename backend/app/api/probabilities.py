@@ -1,4 +1,5 @@
-"""Routes for score probabilities: the fitted models, and each match's and event's settings.
+"""Routes for score probabilities: the fitted models, each match's and event's settings, and
+the live score of a match under way.
 
 The probabilities themselves come back with /api/exposure and /api/hedge-optimizer.
 """
@@ -8,17 +9,21 @@ from __future__ import annotations
 from datetime import date, datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.common import clean_text, get_now
+from app.api.common import clean_text, get_now, load_all_bets, portfolio_bet
+from app.api.probability_block import ProbabilityOut, sources_out
 from app.core.goals_model import MIN_WEIGHTED_MATCHES, GoalsModelError
-from app.core.portfolio import event_key
+from app.core.in_play import DEFAULT_ADDED_TIME, MAX_ADDED_TIME, LiveScoreError, Phase
+from app.core.portfolio import MAX_GOALS, event_key, find_custom_events, open_bets_with_results
 from app.core.team_names import suggest_match
+from app.data import live_scores
 from app.data.football_data import DATA_DIR, LEAGUES, FootballDataError
 from app.data.goal_fits import StoredModel, fit_leagues, stored_models
-from app.data.match_probabilities import Choice
+from app.data.match_probabilities import Choice, event_estimates, match_probabilities
 from app.db import get_db
 from app.models import EventProbability, Match, MatchModel
 
@@ -81,6 +86,14 @@ class SuggestionOut(BaseModel):
     league: str
     home_team: str
     away_team: str
+
+
+class LiveScoreIn(BaseModel):
+    home_goals: int = Field(ge=0, le=MAX_GOALS)
+    away_goals: int = Field(ge=0, le=MAX_GOALS)
+    phase: Phase
+    minute: int | None = None       # on the clock: 47 for 45+2, 93 for 90+3; not used at half-time
+    added_time: int = Field(default=DEFAULT_ADDED_TIME, ge=0, le=MAX_ADDED_TIME)
 
 
 class EventProbabilityIn(BaseModel):
@@ -153,6 +166,37 @@ def save_settings(match_id: int, body: ProbabilitySettingsIn, db: Session = Depe
     db.commit()
     return ProbabilitySettingsOut(match_id=match.id, source=body.source, league=body.league,
                                   home_team=body.home_team, away_team=body.away_team)
+
+
+@router.get("/probability-sources", response_model=ProbabilityOut)
+def probability_sources(
+    match_id: list[int] = Query(default=[]), db: Session = Depends(get_db), now: datetime = Depends(get_now)
+) -> ProbabilityOut:
+    """Where the probabilities would come from, without any scenarios: for every match and event
+    your open bets depend on, plus the matches asked for (e.g. those of the hedge candidates)."""
+    bets = [portfolio_bet(b) for b in load_all_bets(db)]
+    open_bets, results = open_bets_with_results(bets)
+    open_legs = {leg.id: leg for bet in open_bets for leg in bet.legs if results[leg.id] is None}
+    asked = db.scalars(select(Match.id).where(Match.id.in_(match_id), Match.home_goals.is_(None)))
+    matches = {leg.match_id for leg in open_legs.values() if leg.spec.market != "custom"} | set(asked)
+    events = [e for e in find_custom_events(bets) if e.result is None and any(i in open_legs for i in e.leg_ids)]
+    return sources_out(match_probabilities(db, sorted(matches), now), event_estimates(db, events, now))
+
+
+@router.put("/matches/{match_id}/live-score", status_code=204)
+def save_live_score(match_id: int, body: LiveScoreIn, db: Session = Depends(get_db), now: datetime = Depends(get_now)) -> None:
+    """The score and minute right now. Replaces the last entry, so a lower score is fine (VAR)."""
+    match = _match(db, match_id)
+    try:
+        live_scores.save(db, match, body.home_goals, body.away_goals, body.phase, body.minute, body.added_time, now)
+    except LiveScoreError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.delete("/matches/{match_id}/live-score", status_code=204)
+def clear_live_score(match_id: int, db: Session = Depends(get_db)) -> None:
+    live_scores.clear(db, _match(db, match_id).id)
+    db.commit()
 
 
 @router.put("/event-probability", status_code=204)

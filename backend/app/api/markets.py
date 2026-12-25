@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.api.common import get_now, leg_spec, load_all_bets, portfolio_bet
 from app.core import markets as mk
 from app.core import portfolio
-from app.data import market_data
+from app.data import live_scores, market_data
 from app.data.oddspapi_client import (
     MIN_REMAINING,
     NotConfigured,
@@ -373,6 +373,13 @@ def fetch_odds(
     fixture_id = _linked_fixture(match)
     if match.home_goals is not None:
         raise HTTPException(status_code=422, detail="This match has finished. Market Check is pre-match only.")
+    # Before anything that could spend a request or replace the last pre-match odds.
+    if live_scores.odds_closed(db, match, now):
+        raise HTTPException(
+            status_code=422,
+            detail="This match has kicked off, so nothing was fetched: new odds would replace the last pre-match ones. "
+            "If it was moved, unlink it and find the fixture again (the fixture list refreshes every 12 hours).",
+        )
     snap = market_data.fetch_odds(db, _require(client), fixture_id, market_data.get_my_bookmakers(db), now)
     return _odds_out(db, match, snap, now)
 

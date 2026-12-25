@@ -1,6 +1,8 @@
 """Read imported Football-Data.co.uk CSVs (see scripts/import_football_data.py).
 
-Only five columns are used: Date, HomeTeam, AwayTeam and the full-time goals FTHG and FTAG.
+Only seven columns are used: Date, HomeTeam, AwayTeam, the full-time goals FTHG and FTAG, and
+the half-time goals HTHG and HTAG (optional: they only measure how many goals come before
+half-time, for in-play probabilities).
 Everything is read by column NAME, because the files differ:
   - newer seasons add columns (Time, more bookmakers) and drop others, so positions move;
   - dates are dd/mm/yy or dd/mm/yyyy, and that varies by file, not only by season;
@@ -27,6 +29,7 @@ LEAGUES = {
 }
 DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "football_data"
 COLUMNS = ("Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG")
+HALF_TIME_COLUMNS = ("HTHG", "HTAG")
 
 
 class FootballDataError(ValueError):
@@ -65,6 +68,14 @@ def parse_match_date(text: str) -> date | None:
         return None
 
 
+def _first_half_goals(row: dict[str, str | None], home_goals: int, away_goals: int) -> int | None:
+    """Both teams' goals at half-time, or None if they're missing or can't be right."""
+    home, away = ((row.get(c) or "").strip() for c in HALF_TIME_COLUMNS)
+    if not home.isdigit() or not away.isdigit() or int(home) > home_goals or int(away) > away_goals:
+        return None  # the full-time score is still good, so keep the match for the fit
+    return int(home) + int(away)
+
+
 def read_matches(path: Path) -> list[MatchResult]:
     """Every finished match in one season file."""
     name = f"{path.parent.name}/{path.name}"
@@ -84,7 +95,8 @@ def read_matches(path: Path) -> list[MatchResult]:
         day = parse_match_date(row["Date"] or "")
         if day is None or not home_goals.isdigit() or not away_goals.isdigit():
             raise FootballDataError(f"{name}, line {reader.line_num}: can't read the date or the score.")
-        matches.append(MatchResult(day, home, away, int(home_goals), int(away_goals)))
+        full_time = int(home_goals), int(away_goals)
+        matches.append(MatchResult(day, home, away, *full_time, _first_half_goals(row, *full_time)))
     return matches
 
 

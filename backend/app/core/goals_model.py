@@ -21,8 +21,8 @@ defences, so there would be endless equally good answers. We fix that by making 
 attacks and the defences average 0.
 
 SCORE TABLES: everything downstream only needs a `ScoreMatrix`: probs[h, a] is the
-probability that the match ENDS h-a. It doesn't care how the table was made, so another way
-of making one can be added without touching the scenario code.
+probability that the match ENDS h-a. It doesn't care how the table was made: in_play.py makes
+one for a match that's already under way.
 
 Pure logic: no database, no web, no files.
 """
@@ -124,6 +124,7 @@ class MatchResult:
     away: str
     home_goals: int
     away_goals: int
+    first_half_goals: int | None = None   # both teams; None if unknown. Only used by in_play.py
 
 
 @dataclass(frozen=True)

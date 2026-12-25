@@ -7,8 +7,9 @@ For every uncertain match, in "auto" mode:
 The user can force market or model, or turn a match off. A forced source that isn't
 available counts as "none": silently switching would show numbers the user didn't ask for.
 
-Both sources are PRE-MATCH. Once a match has kicked off it has no source at all, whatever
-the user picked.
+Both sources describe a match BEFORE kick-off. Once it has started, their expected goals are
+only useful together with the current score and minute (app/core/in_play.py). Without a live
+score, or with one that's too old, a started match has no source, whatever the user picked.
 """
 
 from __future__ import annotations
@@ -24,9 +25,20 @@ from sqlalchemy.orm import Session
 from app.core import markets as mk
 from app.core.goals_model import GoalsModelError, ScoreMatrix, score_matrix
 from app.core.implied_goals import DEFAULT_RHO, ImpliedGoals, market_inputs, solve_implied_goals
+from app.core.in_play import (
+    DEFAULT_FIRST_HALF_SHARE,
+    Freshness,
+    LiveScore,
+    age,
+    freshness,
+    goals_still_to_come,
+    in_play_score_matrix,
+    limits,
+    until_next_limit,
+)
 from app.core.portfolio import CustomEvent, EventKey
 from app.core.probabilities import DEFAULT_EVENT_PROBABILITY, KickoffStatus, kickoff_status
-from app.data import market_data
+from app.data import live_scores, market_data
 from app.data.football_data import LEAGUES
 from app.data.goal_fits import StoredModel, stored_models
 from app.models import EventProbability, Match, MatchModel
@@ -55,6 +67,16 @@ class ModelDetails:
     low_confidence: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class LiveDetails:
+    score: LiveScore
+    seconds_old: float
+    freshness: Freshness
+    hide_after_minutes: int
+    first_half_share: float
+    share_left: float           # of the match's goals, usually still to come
+
+
 @dataclass
 class MatchProbability:
     match: Match
@@ -70,6 +92,8 @@ class MatchProbability:
     model: ModelDetails | None = None
     warnings: list[str] = field(default_factory=list)
     mapping: MatchModel | None = None
+    live: LiveDetails | None = None         # the live score in use, even when it's too old for numbers
+    refresh_in: timedelta | None = None     # when this answer changes just because time passes
 
 
 def _hours(since: datetime, now: datetime) -> float:
@@ -101,6 +125,12 @@ class _Sources:
         snapshot = market_data.latest_snapshot(self.db, fixture)
         if snapshot is None:
             return "no odds fetched yet (Markets tab)"
+        if out.live is not None:
+            # Prices from after kick-off already include the score, so they'd count it twice.
+            if out.kickoff is None:
+                return "the kick-off time is unknown, so the fetched odds might not be pre-match"
+            if snapshot.fetched_at >= out.kickoff:
+                return "the odds were fetched after kick-off"
         inputs = market_inputs(mk.parse_odds(snapshot.odds, self.definitions, ()))
         if inputs is None:
             return "the fetched odds have no complete Pinnacle match-result prices"
@@ -117,7 +147,13 @@ class _Sources:
             total_line=implied.total_line,
             fit_error=implied.fit_error,
         )
-        if hours_old > mk.STALE_AFTER.total_seconds() / 3600:
+        if out.live is not None and out.kickoff is not None:
+            # They can't be fetched again now, so what matters is how old they were at kick-off.
+            if out.kickoff - snapshot.fetched_at > mk.STALE_AFTER:
+                out.warnings.append("These odds were fetched over 24 hours before kick-off.")
+            elif inputs.last_moved is not None and snapshot.fetched_at - inputs.last_moved > mk.STALE_AFTER:
+                out.warnings.append("Pinnacle's prices hadn't moved for 24 hours when they were fetched.")
+        elif hours_old > mk.STALE_AFTER.total_seconds() / 3600:
             out.warnings.append("These odds were fetched over 24 hours ago. Fetch them again on the Markets tab.")
         elif inputs.last_moved is not None and self.now - inputs.last_moved > mk.STALE_AFTER:
             out.warnings.append("Pinnacle's prices haven't moved in over 24 hours, so they may be out of date.")
@@ -164,21 +200,59 @@ def match_status(kickoff: datetime | None, match: Match, now: datetime) -> Kicko
     return kickoff_status(kickoff, match.match_date, now, today=now.astimezone().date())
 
 
-def started_reason(status: KickoffStatus) -> str | None:
-    return "has kicked off: these are pre-match probabilities only" if status == "started" else None
+def _use_live_score(sources: _Sources, out: MatchProbability) -> None:
+    """Turn the pre-match expected goals into the chances of each final score from here."""
+    assert out.live is not None and out.lam is not None and out.mu is not None
+    out.table = in_play_score_matrix(out.lam, out.mu, out.live.score, out.live.share_left)
+    if out.live.freshness == "aging":
+        out.warnings.insert(0, "The score was entered a while ago. Check the score and minute.")
+    stored = sources.mapped_model(out.mapping)
+    if stored is not None and stored.share_needs_refit:
+        out.warnings.append(
+            f"Assuming {DEFAULT_FIRST_HALF_SHARE:.0%} of goals come before half-time. "
+            "Refit the goals model to use this league's own share."
+        )
+
+
+def _live_details(sources: _Sources, live: LiveScore, mapping: MatchModel | None) -> LiveDetails:
+    stored = sources.mapped_model(mapping)
+    share = (stored.first_half_share if stored else None) or DEFAULT_FIRST_HALF_SHARE
+    return LiveDetails(
+        score=live,
+        seconds_old=age(live, sources.now).total_seconds(),
+        freshness=freshness(live, sources.now),
+        hide_after_minutes=int(limits(live)[1].total_seconds() // 60),
+        first_half_share=share,
+        share_left=goals_still_to_come(live, share),
+    )
 
 
 def match_probability(sources: _Sources, match: Match, mapping: MatchModel | None) -> MatchProbability:
     kickoff = market_data.kickoff_for(sources.db, match.oddspapi_fixture_id)
     choice: Choice = mapping.source if mapping else "auto"  # type: ignore[assignment]  (checked when saved)
-    out = MatchProbability(match, choice, kickoff, match_status(kickoff, match, sources.now), mapping=mapping)
+    live = live_scores.live_score(sources.db, match, kickoff, sources.now)
+    status = "started" if live is not None else match_status(kickoff, match, sources.now)
+    out = MatchProbability(match, choice, kickoff, status, mapping=mapping)
+    if live is not None:
+        out.live = _live_details(sources, live, mapping)
+        out.refresh_in = until_next_limit(live, sources.now)
+    elif kickoff is not None and sources.now < kickoff:
+        out.refresh_in = kickoff - sources.now
+        ignored = live_scores.stored_score(sources.db, match.id)
+        if ignored is not None:
+            out.warnings.append(
+                f"The live score you entered ({ignored.score_text}) is ignored: the linked fixture hasn't kicked off yet."
+            )
 
-    # Before anything else: after kick-off no pre-match source is right, forced or not.
-    out.reason = started_reason(out.status)
-    if out.reason:
-        return out
     if choice == "off":
         out.reason = "turned off"
+        return out
+    # Before looking for a source: after kick-off none of them is right on its own, forced or not.
+    if out.status == "started" and out.live is None:
+        out.reason = "has kicked off: enter the current score and minute"
+        return out
+    if out.live is not None and out.live.freshness == "expired":
+        out.reason = f"the score was entered over {out.live.hide_after_minutes} minutes ago: enter it again"
         return out
 
     if choice in ("auto", "market"):
@@ -193,8 +267,10 @@ def match_probability(sources: _Sources, match: Match, mapping: MatchModel | Non
         else:
             out.reason = f"{no_market}, and {no_model}"
         return out
+    if out.live is not None:
+        _use_live_score(sources, out)
     if out.status == "unknown_today":
-        out.warnings.insert(0, "Kick-off time unknown and the match is today. If it has started, set it to Off.")
+        out.warnings.insert(0, "Kick-off time unknown and the match is today. If it has started, enter the live score.")
     return out
 
 
@@ -226,7 +302,8 @@ def event_estimates(db: Session, events: Sequence[CustomEvent], now: datetime) -
         match = db.get(Match, e.match_id)
         assert match is not None
         kickoff = market_data.kickoff_for(db, match.oddspapi_fixture_id)
-        started = match_status(kickoff, match, now) == "started"
+        live = live_scores.live_score(db, match, kickoff, now)
+        started = live is not None or match_status(kickoff, match, now) == "started"
         out.append(EventEstimate(
             event=e,
             probability=saved.get(e.key, DEFAULT_EVENT_PROBABILITY),

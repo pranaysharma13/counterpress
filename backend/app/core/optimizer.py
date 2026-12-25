@@ -32,7 +32,7 @@ report are exactly what those stakes would pay.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -241,8 +241,12 @@ def optimize_hedge(
     floor: float | None = None,
     max_goals: int = MAX_GOALS,
     max_scenarios: int = MAX_SCENARIOS,
+    current_scores: Mapping[int, tuple[int, int]] | None = None,
 ) -> HedgePlan:
-    """Recommended stake for each candidate. Raises OptimizerError / ExposureError."""
+    """Recommended stake for each candidate. Raises OptimizerError / ExposureError.
+
+    `current_scores`: goals so far in matches under way (see portfolio.compute_exposure).
+    """
     if not candidates:
         raise OptimizerError("Add at least one hedge candidate.")
     if mode == "protect" and (budget is None or not budget > 0):
@@ -250,7 +254,7 @@ def optimize_hedge(
     if mode == "floor" and floor is None:
         raise OptimizerError('"Guarantee at least" needs an amount.')
 
-    exposure = compute_exposure(bets, max_goals, max_scenarios, candidates)
+    exposure = compute_exposure(bets, max_goals, max_scenarios, candidates, current_scores)
     if not exposure.bets:
         raise OptimizerError("There are no open bets to hedge.")
     base, returns = scenario_matrix(exposure)

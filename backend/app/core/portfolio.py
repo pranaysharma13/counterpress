@@ -22,6 +22,11 @@ hedge optimizer is considering. They take part in the grouping (a "Draw" candida
 they're not bets: they never change any bet's profit. With no candidates, the output is
 exactly what it was before (see tests/test_exposure_golden.py).
 
+CURRENT SCORES (in-play): for a match that's under way, `compute_exposure` can take the score
+right now. A final score can't be below it, so those scores are left out, which changes the
+worst and best case too. A leg that's already decided simply gets the same result in every
+scenario; its bet stays open until the final score is entered.
+
 Pure logic: no database, no web. Settlement itself comes from `settlement.py`.
 """
 
@@ -34,7 +39,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from app.core.hedge import round_money
-from app.core.settlement import LegResult, LegSpec, MatchOutcome, bet_payout, settle_leg
+from app.core.settlement import LegResult, LegSpec, MatchOutcome, bet_payout, multiplier, settle_leg
 
 MAX_GOALS = 10          # we try every score from 0 to MAX_GOALS goals per team
 MAX_SCENARIOS = 10_000  # refuse to build a table bigger than this
@@ -193,13 +198,22 @@ def find_custom_events(
 # Step 2: match scenarios
 # ---------------------------------------------------------------------------
 
+def possible_final_scores(current: tuple[int, int] = (0, 0), max_goals: int = MAX_GOALS) -> list[tuple[int, int]]:
+    """Every final score that can still happen from the current one, most "typical" first."""
+    return [(h, a) for h, a in typical_scores(max_goals) if h >= current[0] and a >= current[1]]
+
+
 def build_match_scenarios(
-    match_id: int, match_label: str, legs: list[PortfolioLeg], max_goals: int = MAX_GOALS
+    match_id: int,
+    match_label: str,
+    legs: list[PortfolioLeg],
+    max_goals: int = MAX_GOALS,
+    current: tuple[int, int] = (0, 0),
 ) -> UncertainMatch:
-    """Try every score and group the scores that settle every leg the same way."""
+    """Try every score that's still possible and group those that settle every leg the same way."""
     leg_ids = tuple(leg.id for leg in legs)
     groups: dict[tuple[LegResult, ...], list[tuple[int, int]]] = {}
-    for home, away in typical_scores(max_goals):
+    for home, away in possible_final_scores(current, max_goals):
         outcome = MatchOutcome(home_goals=home, away_goals=away)
         results: list[LegResult] = []
         for leg in legs:
@@ -260,6 +274,27 @@ def open_bets_with_results(
     return open_bets, fixed
 
 
+def _refuse_decided_candidate(number: int, c: PortfolioLeg, current: tuple[int, int], max_goals: int) -> None:
+    """A bet that can't lose any more looks like free money to the optimizer, and one that can't
+    win any more is money thrown away. The typed odds can't be on offer for either."""
+    returns: list[float] = []
+    for home, away in possible_final_scores(current, max_goals):
+        result = settle_leg(c.spec, MatchOutcome(home_goals=home, away_goals=away))
+        assert result is not None  # a score always settles a score-based leg
+        returns.append(multiplier(result, c.spec.odds))
+    # A multiplier of 1 is the stake back: below 1 loses something, above 1 wins something.
+    if min(returns) >= 1:
+        why = "can no longer lose"
+    elif max(returns) <= 1:
+        why = "can no longer win"
+    else:
+        return
+    raise ExposureError(
+        f"Candidate {number} ({c.match_label}) is already decided at {current[0]}-{current[1]}: it {why}. "
+        "Remove it, or correct the score."
+    )
+
+
 # ---------------------------------------------------------------------------
 # Step 3: put it all together
 # ---------------------------------------------------------------------------
@@ -269,6 +304,7 @@ def compute_exposure(
     max_goals: int = MAX_GOALS,
     max_scenarios: int = MAX_SCENARIOS,
     candidates: Sequence[PortfolioLeg] = (),
+    current_scores: Mapping[int, tuple[int, int]] | None = None,
 ) -> Exposure:
     """Profit/loss of all open bets in every distinct scenario, worst first.
 
@@ -277,8 +313,11 @@ def compute_exposure(
 
     `candidates` are hypothetical single legs (hedges being considered). Give them ids that
     no real leg uses (the optimizer uses -1, -2, ...).
+
+    `current_scores` (match id -> goals so far) is for matches under way: see the module docstring.
     """
     candidates = tuple(candidates)
+    current_scores = current_scores or {}
     candidate_ids = {c.id for c in candidates}
     real_ids = {leg.id for bet in bets for leg in bet.legs}
     if len(candidate_ids) != len(candidates) or candidate_ids & real_ids:
@@ -291,9 +330,11 @@ def compute_exposure(
     open_leg_ids = {leg.id for bet in open_bets for leg in bet.legs} | candidate_ids
 
     # You can't hedge on something that has already happened.
-    for c in candidates:
+    for number, c in enumerate(candidates, start=1):
         if c.spec.market != "custom" and c.known.has_score:
             raise ExposureError(f"{c.match_label} already has a final score, so there's nothing left to hedge on it.")
+        if c.spec.market != "custom" and c.match_id in current_scores:
+            _refuse_decided_candidate(number, c, current_scores[c.match_id], max_goals)
         event = events_by_key.get(event_key(c.match_id, c.spec.description))
         if c.spec.market == "custom" and event is not None and event.result is not None:
             raise ExposureError(
@@ -330,7 +371,7 @@ def compute_exposure(
             score_legs_by_match.setdefault(c.match_id, []).append(c)
             labels[c.match_id] = c.match_label
     matches = tuple(
-        build_match_scenarios(match_id, labels[match_id], legs, max_goals)
+        build_match_scenarios(match_id, labels[match_id], legs, max_goals, current_scores.get(match_id, (0, 0)))
         for match_id, legs in sorted(score_legs_by_match.items())
     )
 

@@ -27,6 +27,7 @@ from app.api.common import (
 )
 from app.api.probability_block import ProbabilityOut, probability_block
 from app.core import portfolio, probabilities
+from app.data.live_scores import current_scores
 from app.db import get_db
 
 router = APIRouter(prefix="/api", tags=["exposure"])
@@ -48,7 +49,7 @@ class BarOut(BaseModel):
 
 
 class ExposureProbabilityOut(ProbabilityOut):
-    """All pre-match. The numbers are null unless every match has a probability source."""
+    """The numbers are null unless every match has a probability source."""
 
     expected: float | None               # average total P/L
     chance_up: float | None              # P(total > 0)
@@ -80,7 +81,7 @@ def get_exposure(
     """`loss_over` is X in "chance of losing more than $X" (default: half the open stake)."""
     bets = load_all_bets(db)
     try:
-        result = portfolio.compute_exposure([portfolio_bet(b) for b in bets])
+        result = portfolio.compute_exposure([portfolio_bet(b) for b in bets], current_scores=current_scores(db, now))
     except portfolio.ExposureError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

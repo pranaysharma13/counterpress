@@ -15,20 +15,31 @@ from app.db import create_tables, make_engine
 NOW = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
 
 
-def write_season(folder, season, div, teams, start, rounds=2, seed=0):
-    """A made-up season: everyone plays everyone, random scores."""
+def write_season(folder, season, div, teams, start, rounds=2, seed=0, half_time=False):
+    """A made-up season: everyone plays everyone, random scores (40% of goals before half-time)."""
     rng = np.random.default_rng(seed)
     rows, day = [], start
     for _ in range(rounds):
         for h in teams:
             for a in teams:
                 if h != a:
-                    rows.append(f"{div},{day:%d/%m/%Y},{h},{a},{rng.poisson(1.5)},{rng.poisson(1.1)}")
+                    hg, ag = rng.poisson(1.5), rng.poisson(1.1)
+                    row = f"{div},{day:%d/%m/%Y},{h},{a},{hg},{ag}"
+                    rows.append(row + (f",{rng.binomial(hg, 0.4)},{rng.binomial(ag, 0.4)}" if half_time else ""))
         day += timedelta(days=30)
     path = folder / season / f"{div}.csv"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG\n" + "\n".join(rows) + "\n")
+    path.write_text("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG" + (",HTHG,HTAG" if half_time else "") + "\n" + "\n".join(rows) + "\n")
     return path
+
+
+def test_half_time_goals_are_optional_match_by_match(tmp_path):
+    path = tmp_path / "E0.csv"
+    path.write_text("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,HTHG,HTAG\n"
+                    "E0,01/08/2026,Reds,Blues,3,1,1,1\n"
+                    "E0,02/08/2026,Reds,Blues,2,0,,\n"        # blank: the match still counts for the fit
+                    "E0,03/08/2026,Reds,Blues,1,0,2,0\n")     # more goals at half-time than at the end
+    assert [m.first_half_goals for m in read_matches(path)] == [2, None, None]
 
 
 def test_reads_both_date_formats_and_any_set_of_columns(tmp_path):

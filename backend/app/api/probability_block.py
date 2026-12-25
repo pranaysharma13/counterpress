@@ -3,10 +3,14 @@
 It says where every match's and event's probability comes from, and either gives one
 probability per scenario or names exactly what's missing. It never gives half an answer: one
 unknown match makes every scenario's probability unknown.
+
+It also carries the live scores in use. They belong here rather than next to the worst case,
+so that an exposure without any looks exactly as it did before they existed.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date, datetime
 
 import numpy as np
@@ -14,10 +18,12 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core import portfolio
+from app.core.in_play import Freshness, Phase
 from app.core.probabilities import KickoffStatus, scenario_probabilities
 from app.data.match_probabilities import (
     Choice,
     EventEstimate,
+    LiveDetails,
     MatchProbability,
     Source,
     event_estimates,
@@ -40,6 +46,20 @@ class ModelDetailsOut(BaseModel):
     low_confidence: list[str]
 
 
+class LiveScoreOut(BaseModel):
+    home_goals: int
+    away_goals: int
+    phase: Phase
+    minute: int | None              # on the clock: 45+2 -> 47; null at half-time
+    added_time: int
+    entered_at: datetime
+    seconds_old: float
+    freshness: Freshness            # "expired" = too old for probabilities; the score still counts
+    hide_after_minutes: int
+    first_half_share: float
+    share_left: float               # share of the match's goals usually still to come
+
+
 class MatchProbabilityOut(BaseModel):
     match_id: int
     label: str
@@ -51,7 +71,8 @@ class MatchProbabilityOut(BaseModel):
     warnings: list[str]
     kickoff: datetime | None
     kickoff_status: KickoffStatus
-    expected_home_goals: float | None
+    live: LiveScoreOut | None       # the live score in use, if any
+    expected_home_goals: float | None   # over the whole match, as expected before kick-off
     expected_away_goals: float | None
     tail_mass: float | None         # chance of more goals than the table covers (left out)
     market: MarketDetailsOut | None
@@ -84,6 +105,25 @@ class ProbabilityOut(BaseModel):
     matches: list[MatchProbabilityOut]
     events: list[EventProbabilityOut]
     scenario_probabilities: list[float] | None   # same order as `scenarios`
+    in_play: bool                   # at least one match uses a live score
+    refresh_in_seconds: float | None    # ask again then: a score gets too old, or a match kicks off
+
+
+def _live_out(live: LiveDetails) -> LiveScoreOut:
+    s = live.score
+    return LiveScoreOut(
+        home_goals=s.home_goals,
+        away_goals=s.away_goals,
+        phase=s.phase,
+        minute=s.minute,
+        added_time=s.added_time,
+        entered_at=s.entered_at,
+        seconds_old=live.seconds_old,
+        freshness=live.freshness,
+        hide_after_minutes=live.hide_after_minutes,
+        first_half_share=live.first_half_share,
+        share_left=live.share_left,
+    )
 
 
 def _match_out(m: MatchProbability) -> MatchProbabilityOut:
@@ -99,6 +139,7 @@ def _match_out(m: MatchProbability) -> MatchProbabilityOut:
         warnings=m.warnings,
         kickoff=m.kickoff,
         kickoff_status=m.status,
+        live=None if m.live is None else _live_out(m.live),
         expected_home_goals=None if m.lam is None else round(m.lam, 3),
         expected_away_goals=None if m.mu is None else round(m.mu, 3),
         tail_mass=None if m.table is None else m.table.tail_mass,
@@ -133,26 +174,32 @@ def _event_out(e: EventEstimate) -> EventProbabilityOut:
     )
 
 
+def sources_out(
+    matches: Sequence[MatchProbability], events: Sequence[EventEstimate], probs: np.ndarray | None = None
+) -> ProbabilityOut:
+    """Where everything comes from, with or without the scenarios' probabilities."""
+    missing = [
+        MissingOut(match_id=m.match.id, label=m.match.label, reason=m.reason or "no probabilities")
+        for m in matches if m.table is None
+    ]
+    return ProbabilityOut(
+        available=not missing,
+        missing=missing,
+        matches=[_match_out(m) for m in matches],
+        events=[_event_out(e) for e in events],
+        scenario_probabilities=None if probs is None else probs.tolist(),
+        in_play=any(m.live is not None for m in matches),
+        refresh_in_seconds=min((m.refresh_in.total_seconds() for m in matches if m.refresh_in is not None), default=None),
+    )
+
+
 def probability_block(db: Session, exposure: portfolio.Exposure, now: datetime) -> tuple[ProbabilityOut, np.ndarray | None]:
     """The block, plus the probabilities in the order of `exposure.scenarios` (None if any
     match has no source). Callers that show scenarios in another order must reorder them."""
     matches = match_probabilities(db, [m.match_id for m in exposure.matches], now)
     events = event_estimates(db, exposure.events, now)
-    missing = [
-        MissingOut(match_id=m.match.id, label=m.match.label, reason=m.reason or "no probabilities")
-        for m in matches if m.table is None
-    ]
+    tables = {m.match.id: m.table.probs for m in matches if m.table is not None}
     probs = None
-    if not missing:
-        probs = scenario_probabilities(
-            exposure,
-            {m.match.id: m.table.probs for m in matches if m.table is not None},
-            {e.event.key: e.probability for e in events},
-        )
-    return ProbabilityOut(
-        available=probs is not None,
-        missing=missing,
-        matches=[_match_out(m) for m in matches],
-        events=[_event_out(e) for e in events],
-        scenario_probabilities=None if probs is None else probs.tolist(),
-    ), probs
+    if len(tables) == len(matches):
+        probs = scenario_probabilities(exposure, tables, {e.event.key: e.probability for e in events})
+    return sources_out(matches, events, probs), probs

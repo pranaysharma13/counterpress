@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.goals_model import GoalsModel, fit_goals_model
+from app.core.in_play import measure_first_half_share
 from app.data.football_data import DATA_DIR, LEAGUES, FootballDataError, load_league
 from app.data.market_data import utc
 from app.models import GoalModelFit
@@ -28,6 +29,8 @@ class StoredModel:
     teams: tuple[str, ...]      # current-season teams: the only ones offered or used
     fitted_at: datetime
     model: GoalsModel
+    first_half_share: float | None = None   # None: too few goals to measure, or an old fit
+    share_needs_refit: bool = False         # fitted before the share was measured
 
     @property
     def data_through(self) -> date:
@@ -37,7 +40,9 @@ class StoredModel:
 def _stored(row: GoalModelFit) -> StoredModel:
     data = json.loads(row.params_json)
     return StoredModel(row.league, row.season, tuple(data["current_teams"]), utc(row.fitted_at),
-                       GoalsModel.from_json(data["model"]))
+                       GoalsModel.from_json(data["model"]),
+                       first_half_share=data.get("first_half_share"),
+                       share_needs_refit="first_half_share" not in data)
 
 
 def stored_models(db: Session) -> dict[str, StoredModel]:
@@ -55,7 +60,8 @@ def fit_leagues(db: Session, now: datetime, data_dir: Path = DATA_DIR,
         if data is None:
             continue
         model = fit_goals_model(data.matches)
-        params = json.dumps({"current_teams": data.current_teams, "model": model.to_json()})
+        params = json.dumps({"current_teams": data.current_teams, "model": model.to_json(),
+                             "first_half_share": measure_first_half_share(data.matches)})
         fitted.append((code, data.current_season, model.data_through, params))
     if not fitted:
         raise FootballDataError(

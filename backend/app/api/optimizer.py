@@ -30,6 +30,7 @@ from app.api.common import (
 )
 from app.api.probability_block import ProbabilityOut, probability_block
 from app.core import optimizer, portfolio, probabilities, settlement
+from app.data.live_scores import current_scores
 from app.db import get_db
 from app.models import Match
 
@@ -74,7 +75,7 @@ class HedgeScenarioOut(BaseModel):
 
 
 class HedgeProbabilityOut(ProbabilityOut):
-    """All pre-match. The numbers are null unless every match has a probability source."""
+    """The numbers are null unless every match has a probability source."""
 
     expected_before: float | None
     expected_after: float | None
@@ -126,7 +127,8 @@ def optimize(body: HedgeRequest, db: Session = Depends(get_db), now: datetime = 
     bets = load_all_bets(db)
     try:
         plan = optimizer.optimize_hedge(
-            [portfolio_bet(b) for b in bets], candidates, body.mode, budget=body.budget, floor=body.floor
+            [portfolio_bet(b) for b in bets], candidates, body.mode, budget=body.budget, floor=body.floor,
+            current_scores=current_scores(db, now),
         )
     except portfolio.ExposureError as exc:  # OptimizerError is an ExposureError too
         raise HTTPException(status_code=422, detail=str(exc)) from exc

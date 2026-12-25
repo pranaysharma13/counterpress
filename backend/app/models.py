@@ -204,6 +204,29 @@ class MatchModel(Base):
     )
 
 
+class LiveScoreEntry(Base):
+    """The score and minute the user entered for a match under way (app/core/in_play.py).
+
+    One row per match: a new entry replaces the old one, and the final score deletes it.
+    """
+
+    __tablename__ = "live_scores"
+
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), primary_key=True)
+    home_goals: Mapped[int] = mapped_column(Integer)
+    away_goals: Mapped[int] = mapped_column(Integer)
+    phase: Mapped[str] = mapped_column(String(11))
+    minute: Mapped[int | None] = mapped_column(Integer, default=None)  # on the clock: 45+2 -> 47
+    added_time: Mapped[int] = mapped_column(Integer)                   # expected, second half
+    entered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("home_goals BETWEEN 0 AND 10 AND away_goals BETWEEN 0 AND 10", name="live_goals_range"),
+        CheckConstraint("phase IN ('first_half', 'half_time', 'second_half')", name="known_phase"),
+        CheckConstraint("(phase = 'half_time') = (minute IS NULL)", name="minute_unless_half_time"),
+    )
+
+
 class EventProbability(Base):
     """The user's own estimate that a custom yes/no event happens. No row = the 50% default."""
 
