@@ -7,6 +7,7 @@ bet slip legs), runs the optimizer and returns structured data in the same shape
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -21,12 +22,14 @@ from app.api.common import (
     bets_out,
     dollars,
     events_out,
+    get_now,
     load_all_bets,
     matches_out,
     parse_leg,
     portfolio_bet,
 )
-from app.core import optimizer, portfolio, settlement
+from app.api.probability_block import ProbabilityOut, probability_block
+from app.core import optimizer, portfolio, probabilities, settlement
 from app.db import get_db
 from app.models import Match
 
@@ -70,6 +73,14 @@ class HedgeScenarioOut(BaseModel):
     binding: bool                # at the new worst case
 
 
+class HedgeProbabilityOut(ProbabilityOut):
+    """All pre-match. The numbers are null unless every match has a probability source."""
+
+    expected_before: float | None
+    expected_after: float | None
+    average_cost: float | None   # before - after; negative = the hedge gains on average
+
+
 class HedgeOut(BaseModel):
     mode: Literal["protect", "floor"]
     floor_met: bool              # false only if rounding to cents left the floor a little short
@@ -87,10 +98,11 @@ class HedgeOut(BaseModel):
     matches: list[UncertainMatchOut]
     events: list[CustomEventOut]
     scenarios: list[HedgeScenarioOut]
+    probability: HedgeProbabilityOut
 
 
 @router.post("/hedge-optimizer", response_model=HedgeOut)
-def optimize(body: HedgeRequest, db: Session = Depends(get_db)) -> HedgeOut:
+def optimize(body: HedgeRequest, db: Session = Depends(get_db), now: datetime = Depends(get_now)) -> HedgeOut:
     candidates: list[portfolio.PortfolioLeg] = []
     matches: list[Match] = []
     for i, cand in enumerate(body.candidates, start=1):
@@ -166,4 +178,25 @@ def optimize(body: HedgeRequest, db: Session = Depends(get_db)) -> HedgeOut:
             )
             for r in plan.scenarios
         ],
+        probability=_probability_out(db, plan, now),
+    )
+
+
+def _probability_out(db: Session, plan: optimizer.HedgePlan, now: datetime) -> HedgeProbabilityOut:
+    block, probs = probability_block(db, plan.exposure, now)
+    if probs is None:
+        return HedgeProbabilityOut(**block.model_dump(), expected_before=None, expected_after=None, average_cost=None)
+
+    # The plan lists scenarios by their total AFTER hedging, the exposure by the total before.
+    position = {(s.match_scenarios, s.events): i for i, s in enumerate(plan.exposure.scenarios)}
+    ordered = probs[[position[(r.scenario.match_scenarios, r.scenario.events)] for r in plan.scenarios]]
+    before = dollars(probabilities.expected_cents([r.before_cents for r in plan.scenarios], ordered))
+    after = dollars(probabilities.expected_cents([r.after_cents for r in plan.scenarios], ordered))
+    fields = {**block.model_dump(), "scenario_probabilities": ordered.tolist()}
+    return HedgeProbabilityOut(
+        **fields,
+        expected_before=before,
+        expected_after=after,
+        # From the rounded numbers, so the three always add up on the page.
+        average_cost=dollars(round((before - after) * 100)),
     )

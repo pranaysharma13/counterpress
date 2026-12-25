@@ -27,7 +27,13 @@ from sqlalchemy.orm import Session
 
 from app.core import markets as mk
 from app.data.oddspapi_client import OddsPapiClient, OddsPapiError
-from app.models import AppSetting, OddsPapiFixtureList, OddsPapiMarketDefinitions, OddsPapiOddsSnapshot
+from app.models import (
+    AppSetting,
+    OddsPapiFixtureList,
+    OddsPapiKickoff,
+    OddsPapiMarketDefinitions,
+    OddsPapiOddsSnapshot,
+)
 
 DEFINITIONS_TTL = timedelta(days=30)
 FIXTURES_TTL = timedelta(hours=12)
@@ -111,6 +117,42 @@ def cached_definitions(db: Session) -> dict[int, mk.MarketDef] | None:
 
 
 # ---------------------------------------------------------------------------
+# Kick-off times (saved from responses we fetch anyway: never a request of their own)
+# ---------------------------------------------------------------------------
+
+def _parse_utc(text: Any) -> datetime | None:
+    if not isinstance(text, str):
+        return None
+    try:
+        return utc(datetime.fromisoformat(text.replace("Z", "+00:00"))).astimezone(timezone.utc)
+    except ValueError:
+        return None
+
+
+def _save_kickoff(db: Session, response: dict[str, Any], fixture_id: str) -> None:
+    """Remember the kick-off time, replacing an older one (matches get moved). No commit."""
+    # trueStartTime is when it really started, once that's known.
+    kickoff = _parse_utc(response.get("trueStartTime")) or _parse_utc(response.get("startTime"))
+    if kickoff is not None:
+        db.merge(OddsPapiKickoff(fixture_id=fixture_id, kickoff_at=kickoff))
+
+
+def kickoff_for(db: Session, fixture_id: str | None) -> datetime | None:
+    """The linked fixture's kick-off in UTC, or None if there's no link or it isn't known."""
+    if fixture_id is None:
+        return None
+    row = db.get(OddsPapiKickoff, fixture_id)
+    if row is not None:
+        return utc(row.kickoff_at)
+    # Lists cached before kick-off times had their own table.
+    for cached in db.scalars(select(OddsPapiFixtureList).order_by(OddsPapiFixtureList.fetched_at.desc())):
+        for f in json.loads(cached.fixtures_json):
+            if str(f.get("fixtureId")) == fixture_id:
+                return _parse_utc(f.get("startTime"))
+    return None
+
+
+# ---------------------------------------------------------------------------
 # Fixtures (12 hours per date range)
 # ---------------------------------------------------------------------------
 
@@ -139,7 +181,10 @@ def get_fixtures(db: Session, client: OddsPapiClient, date_from: date, date_to: 
         return FixtureList(json.loads(row.fixtures_json), utc(row.fetched_at), True)
 
     raw = client.fixtures(mk.SOCCER_SPORT_ID, date_from, date_to)
-    fixtures = [trim_fixture(f) for f in raw if isinstance(f, dict) and f.get("fixtureId")]
+    raw = [f for f in raw if isinstance(f, dict) and f.get("fixtureId")]
+    fixtures = [trim_fixture(f) for f in raw]
+    for f in raw:
+        _save_kickoff(db, f, str(f["fixtureId"]))
     data = json.dumps(fixtures)
     if row is None:
         db.add(OddsPapiFixtureList(date_from=date_from, date_to=date_to, fetched_at=now, fixtures_json=data))
@@ -182,7 +227,9 @@ def fetch_odds(db: Session, client: OddsPapiClient, fixture_id: str, my_bookmake
         return _snapshot(row, True)
 
     defs = get_definitions(db, client, now)
-    trimmed = mk.trim_odds(client.odds(fixture_id, requested), defs)
+    raw = client.odds(fixture_id, requested)
+    _save_kickoff(db, raw, fixture_id)
+    trimmed = mk.trim_odds(raw, defs)
     data = json.dumps(trimmed, separators=(",", ":"))
     if row is None:
         row = OddsPapiOddsSnapshot(fixture_id=fixture_id, fetched_at=now, bookmakers=",".join(requested), odds_json=data)

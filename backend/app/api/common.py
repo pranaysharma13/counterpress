@@ -9,6 +9,8 @@ Keeping these here means there's exactly one version of each, and no route impor
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -18,6 +20,12 @@ from app.core import odds as odds_math
 from app.core import portfolio, settlement
 from app.core.hedge import round_money
 from app.models import Bet, Leg, Match
+
+
+def get_now() -> datetime:
+    """The current time in UTC, as a dependency so tests can set the clock."""
+    return datetime.now(timezone.utc)
+
 
 # ---------------------------------------------------------------------------
 # Rows -> core types
@@ -157,7 +165,7 @@ class CustomEventOut(BaseModel):
     leg_ids: list[int]
 
 
-def dollars(cents: int) -> float:
+def dollars(cents: float) -> float:
     return round_money(cents / 100)
 
 

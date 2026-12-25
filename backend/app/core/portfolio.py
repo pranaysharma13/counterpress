@@ -77,6 +77,7 @@ class MatchScenario:
     leg_results: dict[int, LegResult]              # leg id -> result, for every open leg on the match
     score_count: int                               # how many scores (0-0 .. 10-10) end up here
     example_scores: tuple[tuple[int, int], ...]    # up to MAX_EXAMPLES, most "typical" first
+    scores: tuple[tuple[int, int], ...] = ()       # all of them, to add up their probabilities
 
 
 @dataclass(frozen=True)
@@ -212,6 +213,7 @@ def build_match_scenarios(
             leg_results=dict(zip(leg_ids, results)),
             score_count=len(scores),
             example_scores=tuple(scores[:MAX_EXAMPLES]),
+            scores=tuple(scores),
         )
         for results, scores in groups.items()
     )

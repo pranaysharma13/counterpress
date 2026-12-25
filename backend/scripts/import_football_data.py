@@ -27,42 +27,26 @@ import csv
 import io
 import sys
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
-LEAGUES = {
-    "E0": "Premier League",
-    "SP1": "La Liga",
-    "I1": "Serie A",
-    "D1": "Bundesliga",
-    "F1": "Ligue 1",
-}
-SEASON_COUNT = 10
-MAX_BYTES = 5_000_000  # a full season is a few hundred KB; anything far bigger isn't a season file
 # Worked out from this file's own location (<repo>/backend/scripts/), so it works on any machine.
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+# `python scripts/import_football_data.py` only puts scripts/ on the path, not backend/.
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from app.data.football_data import DATA_DIR, LEAGUES, decode, parse_match_date  # noqa: E402
+
+SEASON_COUNT = 10
+MAX_BYTES = 5_000_000  # a full season is a few hundred KB; anything far bigger isn't a season file
 DEFAULT_SOURCE = BACKEND_DIR.parent   # the repo root: the folder containing backend/ and frontend/
-DEFAULT_DEST = BACKEND_DIR / "data" / "football_data"
+DEFAULT_DEST = DATA_DIR
 
 
 # ---------------------------------------------------------------------------
 # Dates and seasons
 # ---------------------------------------------------------------------------
-
-def parse_match_date(text: str) -> date | None:
-    """Their dates are dd/mm/yy in older seasons and dd/mm/yyyy in newer ones."""
-    parts = text.strip().split("/")
-    if len(parts) != 3:
-        return None
-    # Pick the format from the year's length: strptime's %Y would happily read "20" as year 20.
-    fmt = {4: "%d/%m/%Y", 2: "%d/%m/%y"}.get(len(parts[2]))
-    if fmt is None:
-        return None
-    try:
-        return datetime.strptime(text.strip(), fmt).date()
-    except ValueError:
-        return None
-
 
 def season_start_year(first_match: date) -> int:
     """Seasons start in August (July at the earliest) and end in May."""
@@ -98,15 +82,6 @@ class SeasonFile:
     first: date
     last: date
     content: bytes
-
-
-def decode(content: bytes) -> str:
-    """Their files are mostly plain ASCII; some have a BOM or Windows-1252 accents (e.g. Málaga)."""
-    content = content.removeprefix(b"\xef\xbb\xbf")   # strip the BOM first, whichever encoding follows
-    try:
-        return content.decode("utf-8")
-    except UnicodeDecodeError:
-        return content.decode("cp1252", errors="replace")
 
 
 def inspect_file(path: Path) -> SeasonFile | str:
