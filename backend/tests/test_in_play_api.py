@@ -262,6 +262,23 @@ def test_kickoff_moved_to_the_future_ignores_the_live_score_completely(client, c
     assert len(fake.paid_calls()) == paid + 1
 
 
+def test_an_entry_from_before_a_postponement_doesnt_come_back_at_the_new_kickoff(client, clock, models, fake, db):
+    m = home_bet(client)
+    settings(client, m["id"], source="model")
+    fetch_odds(client, m["id"])
+    clock.now = KICKOFF + timedelta(minutes=20)
+    enter(client, m["id"], 2, 0, minute=20, phase="first_half")
+    db.merge(OddsPapiKickoff(fixture_id="idTEST1", kickoff_at=KICKOFF + timedelta(days=1)))
+    db.commit()
+
+    clock.now = KICKOFF + timedelta(days=1, minutes=1)
+    got = the_match(client)
+    assert got["live"] is None and scores_left(exposure(client)) == 121
+    assert got["reason"] == "has kicked off: enter the current score and minute"
+    enter(client, m["id"], 0, 0, minute=1, phase="first_half")
+    assert the_match(client)["source"] == "model"
+
+
 def test_linking_to_a_later_fixture_also_wins(client, clock, models, fake):
     m = live_match(client)
     enter(client, m["id"], 3, 0)

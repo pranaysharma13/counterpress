@@ -1,7 +1,8 @@
 """The live scores the user entered, and which matches have started.
 
 One rule for both: a KNOWN kick-off time always wins. If it's still in the future (the match
-was postponed, or linked to another fixture), an entered live score is ignored completely.
+was postponed, or linked to another fixture), an entered live score is ignored completely. It
+stays ignored after the new kick-off, because it was about the match that didn't happen.
 Without a known kick-off, entering a live score means the match has started.
 """
 
@@ -33,7 +34,10 @@ def live_score(db: Session, match: Match, kickoff: datetime | None, now: datetim
     """The live score in use, or None."""
     if match.home_goals is not None or (kickoff is not None and now < kickoff):
         return None
-    return stored_score(db, match.id)
+    live = stored_score(db, match.id)
+    if live is not None and kickoff is not None and live.entered_at < kickoff:
+        return None
+    return live
 
 
 def current_scores(db: Session, now: datetime) -> dict[int, tuple[int, int]]:
