@@ -156,6 +156,24 @@ The key stays on the server: only the backend calls OddsPapi, the browser never 
 
 **Data terms.** OddsPapi's terms don't allow redistributing their data. Prices are stored only in your local, git-ignored database, and no OddsPapi data is committed to this repository: the tests use hand-written data with made-up prices.
 
+### Match data for score probabilities
+
+The goals model is fitted on historical results from [Football-Data.co.uk](https://www.football-data.co.uk): the Premier League, La Liga, Serie A, Bundesliga and Ligue 1, last 10 seasons. Their terms make the data available to private individuals for league match prediction, not for commercial use. So you download the files yourself, by hand, and they are never committed (`backend/data/football_data/` is git-ignored). Counterpress has no downloader for their site.
+
+1. On each country's page ([England](https://www.football-data.co.uk/englandm.php), [Spain](https://www.football-data.co.uk/spainm.php), [Italy](https://www.football-data.co.uk/italym.php), [Germany](https://www.football-data.co.uk/germanym.php), [France](https://www.football-data.co.uk/francem.php)), click the top-division link under each season you want, and save the files in the repo root (the folder containing `backend/` and `frontend/`). Your browser names repeats `E0 (1).csv`, `E0 (2).csv` and so on; that's fine. `.csv` files in the repo root are git-ignored.
+2. Import them (no network requests; the season is read from the match dates, not the file name):
+
+   ```bash
+   cd backend
+   python scripts/import_football_data.py --dry-run   # see what it would import
+   python scripts/import_football_data.py             # import, leaving the originals in place
+   python scripts/import_football_data.py --move      # or: import, then delete each imported original
+   ```
+
+   It looks only at the top level of the repo root, not subfolders; use `--source DIR` for another folder. `--move` deletes only files imported in that run, never skipped ones. It copies each file to `backend/data/football_data/<season>/<league>.csv`, explains every file it skips, and lists which of the 50 league/season files are still missing. Import again whenever you download a newer copy of the current season.
+
+Football-Data has no Champions League files, so Champions League matches use prices from the Markets tab only.
+
 ## Tests
 
 ```bash
