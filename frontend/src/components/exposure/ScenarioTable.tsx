@@ -1,6 +1,6 @@
 import { Fragment } from 'react'
 import type { Exposure } from '../../api'
-import { money, signedMoney } from '../../format'
+import { chance, money, signedMoney } from '../../format'
 import { DimensionCells, DimensionHeaders, ExpandButton, ShowAllFooter } from './scenarioParts'
 import { describeBet, legMap, tone, useScenarioRows } from './scenarioText'
 
@@ -12,7 +12,8 @@ export default function ScenarioTable({ exposure }: Props) {
   const { rows, showAll, toggleShowAll, isExpanded, toggle } = useScenarioRows(exposure.scenarios)
   // Leg details are sent once, with the bets; rows refer to legs by id.
   const legs = legMap(exposure.bets)
-  const columnCount = 2 + exposure.matches.length + exposure.events.length
+  const probs = exposure.probability?.scenario_probabilities ?? null
+  const columnCount = 2 + exposure.matches.length + exposure.events.length + (probs ? 1 : 0)
 
   return (
     <>
@@ -22,6 +23,11 @@ export default function ScenarioTable({ exposure }: Props) {
             <tr>
               <th aria-label="Details" />
               <DimensionHeaders matches={exposure.matches} events={exposure.events} />
+              {probs && (
+                <th>
+                  Chance<span className="th-sub">pre-match</span>
+                </th>
+              )}
               <th>Total P/L</th>
             </tr>
           </thead>
@@ -35,6 +41,7 @@ export default function ScenarioTable({ exposure }: Props) {
                       <ExpandButton open={isOpen} onClick={() => toggle(i)} />
                     </td>
                     <DimensionCells matches={exposure.matches} events={exposure.events} scenario={scenario} legs={legs} />
+                    {probs && <td>{chance(probs[i])}</td>}
                     <td className={tone(scenario.total)}>{signedMoney(scenario.total)}</td>
                   </tr>
                   {isOpen && (

@@ -185,7 +185,7 @@ def match_probability(sources: _Sources, match: Match, mapping: MatchModel | Non
         elif choice == "model":
             out.reason = f"Model was picked, but {no_model}"
         else:
-            out.reason = f"no probabilities: {no_market}, and {no_model}"
+            out.reason = f"{no_market}, and {no_model}"
         return out
     if out.status == "unknown_today":
         out.warnings.insert(0, "Kick-off time unknown and the match is today. If it has started, set it to Off.")
