@@ -16,6 +16,13 @@ HOW TO READ THE RATIOS
   compared    A group's ratio divided by the level group's ratio. What moved every prediction
   with level  cancels out, so in that same simulation this did find 0.8.
 
+WHAT BECAME OF THE LEADS
+If leaders win less often than the app says, the missing wins became draws or defeats, and which
+one says something about why. Take a one-goal lead. If the trailing team pushes only until it
+equalises, about two thirds of the missing wins become draws; the rest become defeats, because an
+early equaliser leaves time to lose. If it pushes for the whole half, defeats are the larger part.
+So it's the split that tells the two apart, not whether there are any extra defeats.
+
 Pure logic: no database, no web, no files.
 """
 
@@ -27,7 +34,16 @@ from typing import Any
 
 import numpy as np
 
-from app.core.backtest import BacktestMatch, HistoryRun, MarketGoals, ModelRun, share_left_at_half_time
+from app.core.backtest import (
+    AWAY,
+    DRAW,
+    HOME,
+    BacktestMatch,
+    HistoryRun,
+    MarketGoals,
+    ModelRun,
+    share_left_at_half_time,
+)
 from app.core.backtest_report import MODEL_TODAY, Pool, half_time_forecasts, leader_rows, usable
 from app.core.scoring import Interval, WeekBootstrap
 
@@ -35,6 +51,7 @@ from app.core.scoring import Interval, WeekBootstrap
 GROUPS = {-2: "behind by 2+", -1: "behind by 1", 0: "level", 1: "ahead by 1", 2: "ahead by 2+"}
 LEVEL = GROUPS[0]
 ALL = "all teams"
+ALL_LEADERS, ALL_LEVEL = "all leaders", "all level"
 
 
 @dataclass(frozen=True)
@@ -48,6 +65,38 @@ class GroupRow:
 
 
 @dataclass(frozen=True)
+class ChanceRow:
+    """How often something happened, next to the average chance it was given."""
+
+    given: float
+    happened: float
+    difference: Interval       # given - happened
+
+
+@dataclass(frozen=True)
+class LeadRow:
+    """One final result for the teams that led by some margin at half-time."""
+
+    lead: str
+    matches: int
+    result: str                # win, draw or defeat, for the team that led
+    given: ChanceRow           # as the app has it
+    adjusted: ChanceRow        # after multiplying by each group's own ratio
+
+
+@dataclass(frozen=True)
+class LevelRow:
+    """Matches level at half-time, by whether there had been goals."""
+
+    score: str
+    matches: int
+    predicted: float           # second-half goals of both teams, summed
+    actual: int
+    ratio: Interval            # actual / predicted
+    draw: ChanceRow | None     # a draw at full time, as the app has it; None without matches
+
+
+@dataclass(frozen=True)
 class SourceResult:
     """Everything measured with one source of pre-match goals."""
 
@@ -55,6 +104,8 @@ class SourceResult:
     by_season: dict[str, list[GroupRow]]
     leaders: dict[str, Any]             # the chance as the app gives it, see leader_rows
     leaders_adjusted: dict[str, Any]    # the same after multiplying by each group's own ratio
+    leads: list[LeadRow]
+    level: list[LevelRow]
 
 
 @dataclass(frozen=True)
@@ -112,6 +163,52 @@ def group_factors(states: np.ndarray, rows: Sequence[GroupRow]) -> np.ndarray:
     return np.vectorize(factor.__getitem__, otypes=[float])(states)
 
 
+def lead_rows(matches: Sequence[BacktestMatch], given: np.ndarray, adjusted: np.ndarray) -> list[LeadRow]:
+    """Win, draw and defeat for teams leading at half-time. `given` and `adjusted` are
+    [home, draw, away] per match. Leads nobody had are left out."""
+    states = team_groups(matches)[:, 0]    # the home team's; the away team's is the opposite
+    outcomes = np.array([m.outcome for m in matches], dtype=int)
+    leader, other = np.where(states > 0, HOME, AWAY), np.where(states > 0, AWAY, HOME)
+    every = np.arange(len(matches))
+    rows = []
+    for name, members in ((ALL_LEADERS, states != 0), (GROUPS[1], abs(states) == 1), (GROUPS[2], abs(states) == 2)):
+        if not members.any():
+            continue
+        # Only the weeks with such a lead are redrawn, as in leader_rows, so the wins of all
+        # leaders are the same numbers as there.
+        bootstrap = WeekBootstrap([m.result.day for m, member in zip(matches, members) if member])
+        for result, column in (("win", leader), ("draw", np.full(len(matches), DRAW)), ("defeat", other)):
+            happened = (outcomes == column)[members]
+
+            def chance(probs: np.ndarray) -> ChanceRow:
+                p = probs[every, column][members]
+                return ChanceRow(float(p.mean()), float(happened.mean()), bootstrap.mean(p - happened))
+
+            rows.append(LeadRow(name, int(members.sum()), result, chance(given), chance(adjusted)))
+    return rows
+
+
+def level_rows(matches: Sequence[BacktestMatch], predicted: np.ndarray, given: np.ndarray) -> list[LevelRow]:
+    """Matches level at half-time. If only 0-0 has too few goals afterwards, a level score is a
+    sign of a slow match, not something that slows teams down."""
+    level = team_groups(matches)[:, 0] == 0
+    goalless = np.array([m.half_time == (0, 0) for m in matches], dtype=bool)
+    actual, expected = actual_goals(matches).sum(axis=1), predicted.sum(axis=1)
+    drawn = np.array([m.outcome == DRAW for m in matches], dtype=bool)
+    # Every week is redrawn, as in group_rows, so the "all level" ratio is the level group's there.
+    bootstrap = WeekBootstrap([m.result.day for m in matches])
+    rows = []
+    for score, members in (("0-0", goalless), ("1-1 or higher", level & ~goalless), (ALL_LEVEL, level)):
+        p = given[:, DRAW]
+        rows.append(LevelRow(
+            score, int(members.sum()), float(expected[members].sum()), int(actual[members].sum()),
+            bootstrap.ratio(actual * members, expected * members),
+            ChanceRow(float(p[members].mean()), float(drawn[members].mean()),
+                      bootstrap.ratio((p - drawn) * members, members)) if members.any() else None,
+        ))
+    return rows
+
+
 def measure_second_half(pool: Pool, seasons: Sequence[str]) -> SecondHalf:
     """The goals model and Pinnacle on exactly the same matches. If both show the same pattern,
     the team ratings aren't what causes it."""
@@ -129,14 +226,14 @@ def measure_second_half(pool: Pool, seasons: Sequence[str]) -> SecondHalf:
         rows = group_rows(p.matches, predicted)
         # Multiplying the pre-match goals multiplies the goals still to come by the same number.
         factors = group_factors(states, rows)
-        given, adjusted = leader_rows(p.matches, {
-            "given": half_time_forecasts(run.lam, run.mu, p.matches, share),
-            "adjusted": half_time_forecasts(run.lam * factors[:, 0], run.mu * factors[:, 1], p.matches, share),
-        }) or ({}, {})
+        given = half_time_forecasts(run.lam, run.mu, p.matches, share)
+        adjusted = half_time_forecasts(run.lam * factors[:, 0], run.mu * factors[:, 1], p.matches, share)
+        leaders, leaders_adjusted = leader_rows(p.matches, {"given": given, "adjusted": adjusted}) or ({}, {})
         sources[name] = SourceResult(
             rows,
             {s: group_rows([m for m in p.matches if m.season == s], predicted[season == s])
              for s in seasons if (season == s).any()},
-            given, adjusted,
+            leaders, leaders_adjusted,
+            lead_rows(p.matches, given, adjusted), level_rows(p.matches, predicted, given),
         )
     return SecondHalf(len(p.matches), dropped, sources)

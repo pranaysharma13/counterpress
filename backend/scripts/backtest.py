@@ -4,7 +4,7 @@
     python -m scripts.backtest tune      # choose the settings on 2019/20-2021/22
     python -m scripts.backtest exam      # score them once on 2022/23-2024/25
 
-    python -m scripts.backtest second-half   # do teams that lead score less after half-time?
+    python -m scripts.backtest second-half   # goals and results after half-time, by half-time score
 
 Run the first three in that order. Their results appear on the Model Lab tab. `second-half` can be
 run at any time: it only prints, and saves nothing. `tune` and `second-half` never open a file after
@@ -270,6 +270,11 @@ def print_second_half(found: SecondHalf) -> None:
                     print(f"  {same_group[0].group:<14}"
                           + "".join(f"{compared(getattr(r, column)):<23}" for r in same_group))
 
+    print_leaders(found, names)
+    print_level(found, names)
+
+
+def print_leaders(found: SecondHalf, names: Mapping[str, str]) -> None:
     print("\nTEAMS LEADING AT HALF-TIME")
     print("  Adjusted = each team's remaining goals multiplied by its group's actual / predicted ratio above.")
     print("  SAME MATCHES, SO FLATTERING: it only shows whether this explanation is big enough.")
@@ -283,8 +288,32 @@ def print_second_half(found: SecondHalf) -> None:
     print(f"  {first['count']:,} matches with a leader. They won {interval_text(scoring.Interval(**first['won']), '.1%')}.\n")
     print(f"  {'Pre-match goals from':<30}{'Chance':<40}{'Average given':>13}   Given - won, in points")
     for name, label, row in leaders:
-        points = scoring.Interval(**{k: None if v is None else 100 * v for k, v in row["difference"].items()})
-        print(f"  {name:<30}{label:<40}{row['predicted']:>13.1%}   {interval_text(points, '+.1f')}")
+        print(f"  {name:<30}{label:<40}{row['predicted']:>13.1%}   {points_text(scoring.Interval(**row['difference']))}")
+
+    print("\nWHAT BECAME OF THOSE LEADS")
+    print("  Results are for the team that led. Differences are given - happened, in points: a minus means")
+    print("  it happened more often than the chance given.")
+    for source, result in found.sources.items():
+        print(f"\n  {names[source]}")
+        print(f"  {'':<40}{'As the app has it':<31}{'Adjusted (same matches, so flattering)'}")
+        print(f"  {'Lead':<13}{'Matches':>8}  {'Result':<7}{'Happened':>8}  " + f"{'Given':>6}   {'Difference':<22}" * 2)
+        for row in result.leads:
+            print(f"  {row.lead:<13}{row.matches:>8,}  {row.result:<7}{row.given.happened:>8.1%}  "
+                  + "".join(f"{c.given:>6.1%}   {points_text(c.difference):<22}" for c in (row.given, row.adjusted)))
+
+
+def print_level(found: SecondHalf, names: Mapping[str, str]) -> None:
+    print("\nMATCHES LEVEL AT HALF-TIME")
+    print("  Goals are both teams' after half-time. Chances of a draw at full time are as the app has them.")
+    for source, result in found.sources.items():
+        print(f"\n  {names[source]}")
+        print(f"  {'At half-time':<14}{'Matches':>8}{'Predicted':>11}{'Actual':>8}   {'Actual / predicted':<23}"
+              f"{'Draw given':>10}{'Happened':>10}   Given - happened, in points")
+        for row in result.level:
+            draw = "" if row.draw is None else (
+                f"{row.draw.given:>10.1%}{row.draw.happened:>10.1%}   {points_text(row.draw.difference)}")
+            print(f"  {row.score:<14}{row.matches:>8,}{row.predicted:>11.1f}{row.actual:>8,}   "
+                  f"{interval_text(row.ratio, '.3f'):<23}{draw}")
 
 
 def check(data_dir: Path) -> None:
@@ -363,6 +392,12 @@ def interval_text(i: scoring.Interval, number: str) -> str:
     return f"{i.value:{number}}" + ("" if i.low is None else f" ({i.low:{number}} to {i.high:{number}})")
 
 
+def points_text(share: scoring.Interval) -> str:
+    """A difference between two shares, in percentage points: "+4.0 (+2.8 to +5.3)"."""
+    in_points = (None if x is None else 100 * x for x in (share.value, share.low, share.high))
+    return interval_text(scoring.Interval(*in_points), "+.1f")
+
+
 def season_name(code: str) -> str:
     return f"20{code[:2]}/{code[2:]}"
 
@@ -378,7 +413,7 @@ def main(argv: Sequence[str] | None = None, data_dir: Path = DATA_DIR, results_p
     # Two cores stay free, so the computer remains usable meanwhile.
     default_workers = max(1, (os.cpu_count() or 1) - 2)
     for name, text in (("tune", "choose the settings on the tuning seasons"), ("exam", "score them on the exam seasons"),
-                       ("second-half", "goals after half-time by half-time score; saves nothing")):
+                       ("second-half", "goals and results after half-time by half-time score; saves nothing")):
         command = commands.add_parser(name, help=text)
         command.add_argument("--workers", type=int, default=default_workers, help="processes to use (default: %(default)s)")
         if name == "exam":

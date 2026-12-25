@@ -14,9 +14,13 @@ from app.core.in_play import DEFAULT_ADDED_TIME, LiveScore, goals_still_to_come
 from app.core.scoring import WeekBootstrap, week_of
 from app.core.second_half import (
     ALL,
+    ALL_LEADERS,
+    ALL_LEVEL,
     GROUPS,
     group_factors,
     group_rows,
+    lead_rows,
+    level_rows,
     measure_second_half,
     second_half_goals,
     team_groups,
@@ -66,6 +70,22 @@ def test_finds_how_much_leaders_slow_down(leaders_score):
         result = found.sources[source]
         if leaders_score < 1:
             assert result.leaders_adjusted["predicted"] < result.leaders["predicted"]
+
+
+@pytest.mark.parametrize("push_lasts", [False, True])
+def test_finds_whether_missing_wins_became_draws_or_defeats(push_lasts):
+    # 3,540 scored matches: one season of 60 teams, again to have many matches per fit. The push is
+    # far stronger than a real one, so that the split doesn't depend on luck. Following the
+    # exact chances through the half gives 57-78% draws if it stops and 0-50% if it lasts.
+    league = fake_league([LEARNING[1], TUNING[0]], 60, seed=2, push=2.5, push_lasts=push_lasts)
+    found = measure_second_half(pool_of(league.matches, TUNING[:1]), TUNING[:1])
+    for source in SOURCES:
+        rows = {(r.lead, r.result): r.given.difference for r in found.sources[source].leads}
+        win, draw, defeat = (rows[(ALL_LEADERS, result)] for result in ("win", "draw", "defeat"))
+        assert win.low > 0 and draw.high < 0    # fewer wins and more draws than the app says
+        assert defeat.high < 0                  # and more defeats: an early equaliser leaves time to lose
+        became_draws = -draw.value / win.value
+        assert became_draws < 0.4 if push_lasts else became_draws > 0.6
 
 
 # ---------------------------------------------------------------------------
@@ -154,6 +174,79 @@ def test_leaders_before_and_after_the_adjustment(pool):
             assert row["predicted"] == pytest.approx(np.mean(chances))
             assert row["difference"]["value"] == pytest.approx(np.mean(chances) - np.mean(won))
             assert row["difference"]["low"] < row["difference"]["value"] < row["difference"]["high"]
+
+
+def test_leads_agree_with_a_plain_loop(pool):
+    found = measure_second_half(pool, TUNING)
+    for source, run in ((MODEL_TODAY, pool.models[MODEL_TODAY]), ("pinnacle", pool.goals["pinnacle"])):
+        ratio = {r.group: r.ratio.value for r in found.sources[source].rows}
+        seen = defaultdict(list)    # (lead, result) -> (given, adjusted, happened) per match
+        for i, m in enumerate(pool.matches):
+            h, a = m.half_time
+            if h == a:
+                continue
+            home, away = (ratio[GROUPS[max(-2, min(2, lead))]] for lead in (h - a, a - h))
+            one, share = pool.matches[i:i + 1], pool.history.first_half_share[i:i + 1]
+            given = half_time_forecasts(run.lam[i:i + 1], run.mu[i:i + 1], one, share)[0]
+            adjusted = half_time_forecasts(run.lam[i:i + 1] * home, run.mu[i:i + 1] * away, one, share)[0]
+            margin = m.result.home_goals - m.result.away_goals
+            if a > h:    # turn it round, so the team that led always comes first
+                given, adjusted, margin = given[::-1], adjusted[::-1], -margin
+            for lead in (ALL_LEADERS, "ahead by 1" if abs(h - a) == 1 else "ahead by 2+"):
+                for k, (result, happened) in enumerate((("win", margin > 0), ("draw", margin == 0), ("defeat", margin < 0))):
+                    seen[(lead, result)].append((given[k], adjusted[k], happened))
+        rows = found.sources[source].leads
+        assert [(r.lead, r.result) for r in rows] == [
+            (lead, result) for lead in (ALL_LEADERS, "ahead by 1", "ahead by 2+") for result in ("win", "draw", "defeat")]
+        for r in rows:
+            given, adjusted, happened = np.mean(seen[(r.lead, r.result)], axis=0)
+            assert r.matches == len(seen[(r.lead, r.result)])
+            for chance, expected in ((r.given, given), (r.adjusted, adjusted)):
+                assert (chance.given, chance.happened) == pytest.approx((expected, happened))
+                assert chance.difference.value == pytest.approx(expected - happened)
+                assert chance.difference.low < chance.difference.value < chance.difference.high
+        # The wins are the table of leaders seen from another side, down to the interval.
+        for chance, leaders in ((rows[0].given, found.sources[source].leaders),
+                                (rows[0].adjusted, found.sources[source].leaders_adjusted)):
+            assert (chance.given, chance.happened) == (leaders["predicted"], leaders["won"]["value"])
+            assert vars(chance.difference) == leaders["difference"]
+
+
+def test_level_matches_agree_with_a_plain_loop(pool):
+    found = measure_second_half(pool, TUNING)
+    for source, run in ((MODEL_TODAY, pool.models[MODEL_TODAY]), ("pinnacle", pool.goals["pinnacle"])):
+        predicted = second_half_goals(run, pool.history)
+        seen = defaultdict(list)    # score -> (goals predicted, goals scored, draw given, drawn) per match
+        for i, m in enumerate(pool.matches):
+            h, a = m.half_time
+            if h != a:
+                continue
+            chance = half_time_forecasts(run.lam[i:i + 1], run.mu[i:i + 1], pool.matches[i:i + 1],
+                                         pool.history.first_half_share[i:i + 1])[0, 1]
+            for score in ("0-0" if h == 0 else "1-1 or higher", ALL_LEVEL):
+                seen[score].append((sum(predicted[i]), m.result.home_goals + m.result.away_goals - h - a,
+                                    chance, m.result.home_goals == m.result.away_goals))
+        rows = found.sources[source].level
+        assert [r.score for r in rows] == ["0-0", "1-1 or higher", ALL_LEVEL]
+        for r in rows:
+            expected, scored, given, drawn = np.sum(seen[r.score], axis=0)
+            assert (r.matches, r.actual) == (len(seen[r.score]), scored)
+            assert (r.predicted, r.ratio.value) == pytest.approx((expected, scored / expected))
+            assert (r.draw.given, r.draw.happened) == pytest.approx((given / r.matches, drawn / r.matches))
+            assert r.draw.difference.value == pytest.approx((given - drawn) / r.matches)
+            assert r.draw.difference.low < r.draw.difference.value < r.draw.difference.high
+        level = next(r for r in found.sources[source].rows if r.group == "level")
+        assert (rows[-1].ratio, 2 * rows[-1].matches) == (level.ratio, level.team_matches)
+
+
+def test_leads_and_level_scores_nobody_had(pool):
+    one_up = [m for m in pool.matches if m.half_time == (1, 0)][:15]
+    chances, goals = np.full((15, 3), 1 / 3), np.ones((15, 2))
+    assert {r.lead for r in lead_rows(one_up, chances, chances)} == {ALL_LEADERS, "ahead by 1"}
+    assert all(r.matches == 0 and r.ratio.value is None and r.draw is None for r in level_rows(one_up, goals, chances))
+    goalless = [m for m in pool.matches if m.half_time == (0, 0)][:15]
+    assert lead_rows(goalless, chances, chances) == []
+    assert [r.matches for r in level_rows(goalless, goals, chances)] == [15, 0, 15]
 
 
 def test_the_unadjusted_chance_is_the_one_on_the_model_lab_page():

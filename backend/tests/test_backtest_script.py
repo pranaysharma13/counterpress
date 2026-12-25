@@ -138,10 +138,13 @@ def test_second_half_never_reads_a_later_file_and_saves_nothing(files, tmp_path,
     assert run("second-half", folder, results) == 0 and not results.exists()
     out = capsys.readouterr().out
     assert "360 matches, the same for both sources. Left out: none." in out     # 3 seasons, 5 leagues
-    for text in ("GOALS MODEL", "PINNACLE'S CLOSING ODDS", "ahead by 2+", "all teams", "2019/20", "2021/22"):
+    for text in ("GOALS MODEL", "PINNACLE'S CLOSING ODDS", "ahead by 2+", "all teams", "2019/20", "2021/22",
+                 "WHAT BECAME OF THOSE LEADS", "defeat", "MATCHES LEVEL AT HALF-TIME", "1-1 or higher"):
         assert text in out
     adjusted = [line for line in out.splitlines() if "adjusted (" in line]
     assert len(adjusted) == 2 and all("same matches, so flattering" in line for line in adjusted)
+    # The table of results is per source, and its adjusted columns carry the same label.
+    assert out.count("Adjusted (same matches, so flattering)") == 2
     # Not even a damaged results file matters, or gets touched.
     results.write_text("not a results file")
     before = results.stat().st_mtime_ns

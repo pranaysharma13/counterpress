@@ -133,7 +133,7 @@ The backtest walks forward through past seasons. For each match date it fits the
 - **Intervals redraw whole weeks**, not single matches, because matches in the same week aren't independent.
 - **Pinnacle's closing odds are used up to 2024/25 only.** Football-Data.co.uk reports that Pinnacle's odds in their files have been out of date since July 2025. Newer seasons are compared with the market average.
 
-**Do leading teams score less after half-time?** The in-play code gives both teams their normal scoring rate whatever the score. `second-half` measures whether that holds. It groups each team by its own half-time state (behind by 2+, behind by 1, level, ahead by 1, ahead by 2+) and divides the goals scored after half-time by the goals the app expects. It does this twice on the same matches, starting from the goals model and from Pinnacle's closing odds, so an error in the team ratings can be told apart from an error in the in-play step. "Level" isn't a clean control: if leaders slow down, the measured first-half share rises and every prediction drops, which pushes "level" above 1. So each group is also compared with level, where that cancels out, and an "all teams" row checks the share itself. This is a measurement only. It changes no probability in the app.
+**Do leading teams score less after half-time?** The in-play code gives both teams their normal scoring rate whatever the score. `second-half` measures whether that holds. It groups each team by its own half-time state (behind by 2+, behind by 1, level, ahead by 1, ahead by 2+) and divides the goals scored after half-time by the goals the app expects. It does this twice on the same matches, starting from the goals model and from Pinnacle's closing odds, so an error in the team ratings can be told apart from an error in the in-play step. "Level" isn't a clean control: if leaders slow down, the measured first-half share rises and every prediction drops, which pushes "level" above 1. So each group is also compared with level, where that cancels out, and an "all teams" row checks the share itself. Two more tables show what became of the half-time leads (win, draw or defeat, against the chances given) and how 0-0 differs from 1-1 or higher among level matches. If trailing teams push only until they equalise, most of the leaders' missing wins become draws; if they push for the whole half, most become defeats. This is a measurement only. It changes no probability in the app.
 
 **Limits**
 - The backtest refits before every match date. The app is only as current as your last import and refit, so real use will be a little worse.
@@ -275,7 +275,7 @@ python -m scripts.backtest exam    # scores the app's and the tuned settings on 
 At any time, on the tuning seasons only:
 
 ```bash
-python -m scripts.backtest second-half   # goals after half-time by half-time score; prints, saves nothing
+python -m scripts.backtest second-half   # goals and results after half-time by half-time score; prints, saves nothing
 ```
 
 `tune` and `exam` use most of your processor's cores and should take a few minutes at most. The results appear on the Model Lab tab. They hold totals only (no matches, odds or team ratings) and stay in `backend/data/backtest_results.json`, which is git-ignored. After importing newer results you can run `exam` again with the same settings to extend the newer seasons. The backtest never changes the app's own settings.

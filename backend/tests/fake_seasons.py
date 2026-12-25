@@ -33,13 +33,14 @@ class FakeLeague:
 
 def fake_league(
     seasons: Sequence[str], teams: int = 10, seed: int = 0, prefix: str = "Team", promoted: int = 1, meetings: int = 1,
-    leaders_score: float = 1.0,
+    leaders_score: float = 1.0, push: float = 1.0, push_lasts: bool = False,
 ) -> FakeLeague:
     """Everyone plays everyone home and away `meetings` times, one round a week. Each summer
     `promoted` teams that have never played before replace the last ones.
 
-    A team leading at half-time scores `leaders_score` times as much as usual after it. The odds and
-    `truth` don't know about that, so `truth` is only true when it's 1."""
+    A team leading at half-time scores `leaders_score` times as much as usual after it. A team
+    behind at half-time scores `push` times as much, until it equalises or, with `push_lasts`, until
+    the end. The odds and `truth` don't know about either, so `truth` is only true when both are 1."""
     rng = np.random.default_rng(seed)
     names = [f"{prefix} {i:02d}" for i in range(teams)]
     attack = dict(zip(names, rng.normal(0, 0.3, teams)))
@@ -63,7 +64,10 @@ def fake_league(
                 early = rng.poisson(lam * FIRST_HALF_SHARE), rng.poisson(mu * FIRST_HALF_SHARE)
                 late = [rate * (1 - FIRST_HALF_SHARE) * (leaders_score if own > other else 1)
                         for rate, own, other in ((lam, *early), (mu, *early[::-1]))]
-                goals = int(early[0] + rng.poisson(late[0])), int(early[1] + rng.poisson(late[1]))
+                if push == 1 or early[0] == early[1]:
+                    goals = int(early[0] + rng.poisson(late[0])), int(early[1] + rng.poisson(late[1]))
+                else:
+                    goals = _with_a_push(rng, early, late, push, push_lasts)
                 row = {"Date": f"{kickoff_day:%d/%m/%Y}", "HomeTeam": home, "AwayTeam": away,
                        "FTHG": str(goals[0]), "FTAG": str(goals[1]), "HTHG": str(early[0]), "HTAG": str(early[1])}
                 for source in ("pinnacle", "average"):
@@ -81,6 +85,23 @@ def fake_league(
                      for key, columns in ODDS_COLUMNS.items() if key[0] in sources_for(season)},
                 ))
     return FakeLeague(matches, truth, cells)
+
+
+def _with_a_push(
+    rng: np.random.Generator, early: Sequence[int], late: Sequence[float], push: float, lasts: bool
+) -> tuple[int, int]:
+    """The final score when the team behind scores `push` times as much. Played goal by goal,
+    because the push can stop during the half. `late` = goals expected in a whole second half."""
+    goals, rates = [int(early[0]), int(early[1])], list(late)
+    behind = 0 if early[0] < early[1] else 1
+    rates[behind] *= push
+    clock = rng.exponential(1 / sum(rates))    # the time until the next goal; the half ends at 1
+    while clock < 1:
+        goals[0 if rng.random() < rates[0] / sum(rates) else 1] += 1
+        if goals[0] == goals[1] and not lasts:
+            rates = list(late)    # for good: falling behind again doesn't bring the push back
+        clock += rng.exponential(1 / sum(rates))
+    return goals[0], goals[1]
 
 
 def _rounds(names: Sequence[str]) -> list[list[tuple[str, str]]]:
