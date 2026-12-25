@@ -2,6 +2,7 @@
 
 import json
 import re
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -126,6 +127,26 @@ def test_tune_never_opens_a_later_file(files, tmp_path, monkeypatch, quick):
     monkeypatch.setattr(Path, "read_bytes", lambda self: (opened.append(self.parent.name), real(self))[1])
     assert run("tune", files, tmp_path / "r.json") == 0
     assert set(opened) == {*LEARNING, *TUNING}
+
+
+def test_second_half_never_reads_a_later_file_and_saves_nothing(files, tmp_path, capsys):
+    folder, results = tmp_path / "files", tmp_path / "results.json"
+    shutil.copytree(files, folder)
+    for season in (*EXAM, "2526"):
+        for path in (folder / season).iterdir():
+            path.write_bytes(b"\x00garbage")
+    assert run("second-half", folder, results) == 0 and not results.exists()
+    out = capsys.readouterr().out
+    assert "360 matches, the same for both sources. Left out: none." in out     # 3 seasons, 5 leagues
+    for text in ("GOALS MODEL", "PINNACLE'S CLOSING ODDS", "ahead by 2+", "all teams", "2019/20", "2021/22"):
+        assert text in out
+    adjusted = [line for line in out.splitlines() if "adjusted (" in line]
+    assert len(adjusted) == 2 and all("same matches, so flattering" in line for line in adjusted)
+    # Not even a damaged results file matters, or gets touched.
+    results.write_text("not a results file")
+    before = results.stat().st_mtime_ns
+    assert run("second-half", folder, results) == 0
+    assert (results.read_text(), results.stat().st_mtime_ns) == ("not a results file", before)
 
 
 def test_tune_then_exam(files, tuned, capsys, monkeypatch):

@@ -32,10 +32,14 @@ class FakeLeague:
 
 
 def fake_league(
-    seasons: Sequence[str], teams: int = 10, seed: int = 0, prefix: str = "Team", promoted: int = 1, meetings: int = 1
+    seasons: Sequence[str], teams: int = 10, seed: int = 0, prefix: str = "Team", promoted: int = 1, meetings: int = 1,
+    leaders_score: float = 1.0,
 ) -> FakeLeague:
     """Everyone plays everyone home and away `meetings` times, one round a week. Each summer
-    `promoted` teams that have never played before replace the last ones."""
+    `promoted` teams that have never played before replace the last ones.
+
+    A team leading at half-time scores `leaders_score` times as much as usual after it. The odds and
+    `truth` don't know about that, so `truth` is only true when it's 1."""
     rng = np.random.default_rng(seed)
     names = [f"{prefix} {i:02d}" for i in range(teams)]
     attack = dict(zip(names, rng.normal(0, 0.3, teams)))
@@ -57,8 +61,9 @@ def fake_league(
                 lam = math.exp(0.1 + 0.25 + attack[home] - defence[away])
                 mu = math.exp(0.1 + attack[away] - defence[home])
                 early = rng.poisson(lam * FIRST_HALF_SHARE), rng.poisson(mu * FIRST_HALF_SHARE)
-                goals = (int(early[0] + rng.poisson(lam * (1 - FIRST_HALF_SHARE))),
-                         int(early[1] + rng.poisson(mu * (1 - FIRST_HALF_SHARE))))
+                late = [rate * (1 - FIRST_HALF_SHARE) * (leaders_score if own > other else 1)
+                        for rate, own, other in ((lam, *early), (mu, *early[::-1]))]
+                goals = int(early[0] + rng.poisson(late[0])), int(early[1] + rng.poisson(late[1]))
                 row = {"Date": f"{kickoff_day:%d/%m/%Y}", "HomeTeam": home, "AwayTeam": away,
                        "FTHG": str(goals[0]), "FTAG": str(goals[1]), "HTHG": str(early[0]), "HTAG": str(early[1])}
                 for source in ("pinnacle", "average"):

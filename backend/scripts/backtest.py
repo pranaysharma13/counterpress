@@ -4,7 +4,10 @@
     python -m scripts.backtest tune      # choose the settings on 2019/20-2021/22
     python -m scripts.backtest exam      # score them once on 2022/23-2024/25
 
-Run them in that order. The results appear on the Model Lab tab. `tune` never opens a file after
+    python -m scripts.backtest second-half   # do teams that lead score less after half-time?
+
+Run the first three in that order. Their results appear on the Model Lab tab. `second-half` can be
+run at any time: it only prints, and saves nothing. `tune` and `second-half` never open a file after
 2021/22. `exam` writes down its settings before it scores anything, and refuses to run again
 with different ones unless you add --different-settings, which the page then shows.
 
@@ -61,6 +64,7 @@ from app.core.backtest_report import (
 )
 from app.core.goals_model import MIN_WEIGHTED_MATCHES, GoalsModelError
 from app.core.in_play import DEFAULT_FIRST_HALF_SHARE, MIN_GOALS_FOR_SHARE
+from app.core.second_half import SecondHalf, measure_second_half
 from app.data.backtest_data import imported_seasons, load_matches, missing_files, read_season, season_file
 from app.data.backtest_results import (
     RESULTS_PATH,
@@ -130,23 +134,23 @@ def predict(
 
 def build_pool(
     leagues: Leagues, seasons: Sequence[str], history: dict[str, Any],
-    models: dict[str, dict[str, Any]], workers: int,
+    models: dict[str, dict[str, Any]], workers: int, sources: Sequence[Source] = SOURCES,
 ) -> Pool:
     scored = {league: scored_matches(matches, seasons) for league, matches in leagues.items()}
     # rho comes from today's settings: that's the model the app would take it from.
     goals = run_jobs("Reading closing odds", {
         (league, source): (run_market_goals, (scored[league], source, models[MODEL_TODAY][league].rho))
-        for league in leagues for source in SOURCES
+        for league in leagues for source in sources
     }, workers)
     return Pool.join([
         Pool(scored[league], history[league], {name: runs[league] for name, runs in models.items()},
-             {source: goals[(league, source)] for source in SOURCES})
+             {source: goals[(league, source)] for source in sources})
         for league in leagues
     ])
 
 
 # ---------------------------------------------------------------------------
-# The three commands
+# The commands
 # ---------------------------------------------------------------------------
 
 def load_all(seasons: Sequence[str], data_dir: Path) -> Leagues:
@@ -227,6 +231,60 @@ def print_comparison(comparison: Mapping[str, Any], decision: str) -> None:
               f"tuned - app {interval_text(scoring.Interval(**c['log_loss']), '+.4f')}   {c['verdict'].replace('_', ' ')}")
     print("Conclusion: " + ("SWITCH to the tuned settings." if decision == "switch" else "KEEP the app's settings."))
     print("The rule: switch only if match results are clearly better and over/under 2.5 isn't clearly worse.")
+
+
+def second_half(data_dir: Path, workers: int) -> None:
+    """Measure second-half goals by half-time state on the tuning seasons.
+
+    It isn't told where the results file is, so it can't change it."""
+    leagues = load_all([*LEARNING, *TUNING], data_dir)
+    print(f"Second-half goals on {', '.join(map(season_name, TUNING))}, with the app's settings.")
+    history, runs = predict(leagues, TUNING, [TODAY], workers)
+    pool = build_pool(leagues, TUNING, history, {MODEL_TODAY: runs[TODAY]}, workers, sources=("pinnacle",))
+    print_second_half(measure_second_half(pool, TUNING))
+
+
+def print_second_half(found: SecondHalf) -> None:
+    left_out = ", ".join(f"{n} {reason.replace('_', ' ')}" for reason, n in found.dropped.items())
+    print(f"\n{found.matches:,} matches, the same for both sources. Left out: {left_out or 'none'}.")
+    print("Each team is grouped by its own half-time score. Brackets are 95% intervals, for ratios and")
+    print("differences from redrawing weeks.")
+    print("'All teams' checks the first-half share. 'Level' is no clean control: if leaders slow down, it rises.")
+
+    def compared(ratio: scoring.Interval | None) -> str:
+        return "" if ratio is None else interval_text(ratio, ".3f")
+
+    names = {MODEL_TODAY: "GOALS MODEL (app's settings)", "pinnacle": "PINNACLE'S CLOSING ODDS"}
+    for source, result in found.sources.items():
+        print(f"\n{names[source]}")
+        print(f"  {'At half-time':<14}{'Team-matches':>13}{'Predicted':>11}{'Actual':>8}   "
+              f"{'Actual / predicted':<23}{'Compared with level'}")
+        for r in result.rows:
+            print(f"  {r.group:<14}{r.team_matches:>13,}{r.predicted:>11.1f}{r.actual:>8,}   "
+                  f"{interval_text(r.ratio, '.3f'):<23}{compared(r.versus_level)}")
+        for title, column in (("Actual / predicted, per season", "ratio"), ("Compared with level, per season", "versus_level")):
+            print(f"\n  {title}")
+            print(f"  {'':<14}" + "".join(f"{season_name(s):<23}" for s in result.by_season))
+            for same_group in zip(*result.by_season.values()):
+                if getattr(same_group[0], column) is not None:
+                    print(f"  {same_group[0].group:<14}"
+                          + "".join(f"{compared(getattr(r, column)):<23}" for r in same_group))
+
+    print("\nTEAMS LEADING AT HALF-TIME")
+    print("  Adjusted = each team's remaining goals multiplied by its group's actual / predicted ratio above.")
+    print("  SAME MATCHES, SO FLATTERING: it only shows whether this explanation is big enough.")
+    leaders = [(names[source], label, row) for source, result in found.sources.items()
+               for label, row in (("as the app has it", result.leaders),
+                                  ("adjusted (same matches, so flattering)", result.leaders_adjusted)) if row]
+    if not leaders:
+        print("  No team led at half-time.")
+        return
+    first = leaders[0][2]
+    print(f"  {first['count']:,} matches with a leader. They won {interval_text(scoring.Interval(**first['won']), '.1%')}.\n")
+    print(f"  {'Pre-match goals from':<30}{'Chance':<40}{'Average given':>13}   Given - won, in points")
+    for name, label, row in leaders:
+        points = scoring.Interval(**{k: None if v is None else 100 * v for k, v in row["difference"].items()})
+        print(f"  {name:<30}{label:<40}{row['predicted']:>13.1%}   {interval_text(points, '+.1f')}")
 
 
 def check(data_dir: Path) -> None:
@@ -319,7 +377,8 @@ def main(argv: Sequence[str] | None = None, data_dir: Path = DATA_DIR, results_p
     commands.add_parser("check", help="count gaps in the files; no predictions or scores")
     # Two cores stay free, so the computer remains usable meanwhile.
     default_workers = max(1, (os.cpu_count() or 1) - 2)
-    for name, text in (("tune", "choose the settings on the tuning seasons"), ("exam", "score them on the exam seasons")):
+    for name, text in (("tune", "choose the settings on the tuning seasons"), ("exam", "score them on the exam seasons"),
+                       ("second-half", "goals after half-time by half-time score; saves nothing")):
         command = commands.add_parser(name, help=text)
         command.add_argument("--workers", type=int, default=default_workers, help="processes to use (default: %(default)s)")
         if name == "exam":
@@ -331,6 +390,8 @@ def main(argv: Sequence[str] | None = None, data_dir: Path = DATA_DIR, results_p
             check(data_dir)
         elif args.command == "tune":
             tune(data_dir, results_path, max(1, args.workers))
+        elif args.command == "second-half":
+            second_half(data_dir, max(1, args.workers))
         else:
             exam(data_dir, results_path, max(1, args.workers), args.different_settings)
     except ExamLocked as exc:

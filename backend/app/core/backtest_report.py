@@ -190,16 +190,44 @@ def _calibration(forecasts: Mapping[str, np.ndarray], columns: Mapping[str, int]
     ]
 
 
+def half_time_forecasts(
+    lam: np.ndarray, mu: np.ndarray, matches: Sequence[BacktestMatch], first_half_share: np.ndarray
+) -> np.ndarray:
+    return np.array([
+        half_time_forecast(a, b, m.half_time, s)
+        for a, b, m, s in zip(lam, mu, matches, first_half_share) if m.half_time is not None
+    ]).reshape(-1, 3)
+
+
+def leader_rows(matches: Sequence[BacktestMatch], forecasts: Mapping[str, np.ndarray]) -> list[dict[str, Any]]:
+    """Teams leading at half-time: were they given the right chance of winning? Every match must
+    have a half-time score. Empty if nobody led."""
+    lead = np.array([m.half_time[0] - m.half_time[1] for m in matches if m.half_time is not None])
+    ahead = lead != 0
+    if not ahead.any():
+        return []
+    leader = np.where(lead > 0, HOME, AWAY)
+    won = (np.array([m.outcome for m in matches]) == leader)[ahead]
+    bootstrap = WeekBootstrap([m.result.day for m, a in zip(matches, ahead) if a])
+    low, high = wilson(int(won.sum()), len(won))
+    rows = []
+    for name, probs in forecasts.items():
+        given = probs[np.arange(len(probs)), leader][ahead]
+        rows.append({
+            "forecast": name, "count": len(won), "predicted": float(given.mean()),
+            "won": {"value": float(won.mean()), "low": low, "high": high},
+            "difference": asdict(bootstrap.mean(given - won)),
+        })
+    return rows
+
+
 def _half_time(pool: Pool, sources: Sequence[Source]) -> dict[str, Any]:
     keep, dropped = usable(pool.matches, sources, "result", half_time=True)
     p = pool.select(keep)
     h = p.history
 
     def from_goals(lam: np.ndarray, mu: np.ndarray) -> np.ndarray:
-        return np.array([
-            half_time_forecast(a, b, m.half_time, s)
-            for a, b, m, s in zip(lam, mu, p.matches, h.first_half_share) if m.half_time is not None
-        ]).reshape(-1, 3)
+        return half_time_forecasts(lam, mu, p.matches, h.first_half_share)
 
     forecasts = {
         NAIVE: h.half_time_naive,
@@ -209,27 +237,9 @@ def _half_time(pool: Pool, sources: Sequence[Source]) -> dict[str, Any]:
     outcomes, bootstrap = p.outcomes, p.bootstrap() if p.matches else None
     if bootstrap is None:
         return {"count": 0, "dropped": dropped, "rows": [], "differences": [], "leaders": [], "without_total": {}}
-
-    # Teams leading at half-time: were they given the right chance of winning?
-    lead = np.array([m.half_time[0] - m.half_time[1] for m in p.matches if m.half_time is not None])
-    ahead = lead != 0
-    leader = np.where(lead > 0, HOME, AWAY)
-    won = (outcomes == leader)[ahead]
-    days = [m.result.day for m, a in zip(p.matches, ahead) if a]
-    leaders = []
-    if days:
-        leading = WeekBootstrap(days)
-        low, high = wilson(int(won.sum()), len(won))
-        for name, probs in forecasts.items():
-            given = probs[np.arange(len(probs)), leader][ahead]
-            leaders.append({
-                "forecast": name, "count": len(won), "predicted": float(given.mean()),
-                "won": {"value": float(won.mean()), "low": low, "high": high},
-                "difference": asdict(leading.mean(given - won)),
-            })
     return {
         **scoreboard(forecasts, outcomes, sources, bootstrap, dropped),
-        "leaders": leaders,
+        "leaders": leader_rows(p.matches, forecasts),
         "without_total": {s: int((~p.goals[s].used_total).sum()) for s in sources},
     }
 

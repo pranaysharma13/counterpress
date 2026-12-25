@@ -275,11 +275,20 @@ def run_history(matches: Sequence[BacktestMatch], seasons: Collection[str]) -> H
 # Half-time
 # ---------------------------------------------------------------------------
 
-def half_time_forecast(lam: float, mu: float, half_time: tuple[int, int], first_half_share: float) -> np.ndarray:
-    """[home, draw, away] at full time, with the same code the app uses for a live match."""
-    live = LiveScore(*half_time, phase="half_time", minute=None, added_time=DEFAULT_ADDED_TIME,
+def _at_half_time(half_time: tuple[int, int]) -> LiveScore:
+    return LiveScore(*half_time, phase="half_time", minute=None, added_time=DEFAULT_ADDED_TIME,
                      # Only used to tell how old an entry is, which doesn't matter here.
                      entered_at=datetime(2000, 1, 1, tzinfo=timezone.utc))
+
+
+def share_left_at_half_time(first_half_share: float) -> float:
+    """The share of a match's goals the app expects after half-time, whatever the score."""
+    return goals_still_to_come(_at_half_time((0, 0)), first_half_share)
+
+
+def half_time_forecast(lam: float, mu: float, half_time: tuple[int, int], first_half_share: float) -> np.ndarray:
+    """[home, draw, away] at full time, with the same code the app uses for a live match."""
+    live = _at_half_time(half_time)
     left = goals_still_to_come(live, first_half_share)
     return table_probabilities(in_play_score_matrix(lam, mu, live, left).probs, None)
 
