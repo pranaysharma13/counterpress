@@ -20,3 +20,11 @@ data/raw/
 
 # OddsPapi captures: their terms forbid redistributing the data. Never commit.
 backend/data/oddspapi_samples/
+
+# Football-Data.co.uk CSVs, downloaded by hand and imported: for private use only. Never commit.
+backend/data/football_data/
+# The same files while they wait in the repo root to be imported (root only, not subfolders).
+/*.csv
+
+# JetBrains IDE settings
+.idea/

@@ -4,6 +4,9 @@
 optimizer refactored portfolio.py) and committed on its own, so any change to the exposure
 output, even in the last decimal or the row order, fails this test.
 
+The `probability` block came later (Phase 3a), so it's left out of the comparison: everything
+else must still match the original file exactly. tests/test_probabilities_api.py covers it.
+
 To regenerate deliberately (only when the output is *meant* to change):
     COUNTERPRESS_UPDATE_GOLDEN=1 pytest tests/test_exposure_golden.py
 """
@@ -75,6 +78,7 @@ def test_exposure_matches_golden(client, name):
     r = client.get("/api/exposure")
     assert r.status_code == 200, r.text
     actual = r.json()
+    actual.pop("probability")
 
     if os.environ.get("COUNTERPRESS_UPDATE_GOLDEN") == "1":
         golden = json.loads(GOLDEN.read_text()) if GOLDEN.exists() else {}

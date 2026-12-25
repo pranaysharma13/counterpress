@@ -149,3 +149,68 @@ class AppSetting(Base):
 
     key: Mapped[str] = mapped_column(String(60), primary_key=True)
     value_json: Mapped[str] = mapped_column(Text)
+
+
+class OddsPapiKickoff(Base):
+    """When a fixture kicks off, from responses we already fetch (fixture lists and odds).
+
+    Its own table because cached fixture lists get replaced, and a linked match still needs
+    its kick-off time: probabilities are pre-match only.
+    """
+
+    __tablename__ = "oddspapi_kickoffs"
+
+    fixture_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    kickoff_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # UTC
+
+
+# ---------------------------------------------------------------------------
+# Score probabilities
+#
+# These are separate tables rather than new columns on `matches`: create_all() adds missing
+# tables to an existing database but never alters one, so nobody has to recreate theirs.
+# ---------------------------------------------------------------------------
+
+
+class GoalModelFit(Base):
+    """The latest fitted goals model of one league (app/core/goals_model.py)."""
+
+    __tablename__ = "goal_models"
+
+    league: Mapped[str] = mapped_column(String(4), primary_key=True)  # E0, SP1, I1, D1 or F1
+    season: Mapped[str] = mapped_column(String(4))                    # newest season used, e.g. "2627"
+    fitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    data_through: Mapped[date] = mapped_column(Date)                  # newest match used
+    params_json: Mapped[str] = mapped_column(Text)
+
+
+class MatchModel(Base):
+    """How to get a match's score probabilities: which source, and its league and model teams."""
+
+    __tablename__ = "match_models"
+
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), primary_key=True)
+    source: Mapped[str] = mapped_column(String(6), default="auto")
+    league: Mapped[str | None] = mapped_column(String(4), default=None)
+    home_team: Mapped[str | None] = mapped_column(String(80), default=None)
+    away_team: Mapped[str | None] = mapped_column(String(80), default=None)
+
+    __table_args__ = (
+        CheckConstraint("source IN ('auto', 'market', 'model', 'off')", name="known_source"),
+        CheckConstraint(
+            "(league IS NULL) = (home_team IS NULL) AND (league IS NULL) = (away_team IS NULL)",
+            name="mapping_all_or_nothing",
+        ),
+    )
+
+
+class EventProbability(Base):
+    """The user's own estimate that a custom yes/no event happens. No row = the 50% default."""
+
+    __tablename__ = "event_probabilities"
+
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), primary_key=True)
+    event_key: Mapped[str] = mapped_column(String(120), primary_key=True)  # portfolio.event_key()[1]
+    probability: Mapped[float] = mapped_column(Float)
+
+    __table_args__ = (CheckConstraint("probability >= 0 AND probability <= 1", name="probability_range"),)

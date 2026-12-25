@@ -734,3 +734,188 @@ input.money-input {
   color: #8a5a00;
   cursor: help;
 }
+
+/* --- Probabilities ---------------------------------------------------------------- */
+
+:root {
+  /* Checked for colour blindness: red and the app's green are too alike side by side. */
+  --chart-loss: #b4372f;
+  --chart-gain: #2f6fb0;
+}
+.tiles.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.tiles.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.loss-input .money-input {
+  padding: 2px 6px;
+  margin-left: 2px;
+}
+.probability-panel,
+.distribution-card {
+  margin-bottom: 20px;
+}
+.exposure-card + .probability-panel {
+  margin-top: 20px;
+}
+.probability-panel .note ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+.probability-list {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+.probability-list > li {
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+}
+.probability-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.probability-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 280px;
+}
+.probability-goals,
+.event-estimate {
+  display: flex;
+  flex-direction: column;
+}
+.percent-input {
+  width: 72px;
+}
+.probability-warning {
+  margin: 6px 0 0;
+  font-size: 0.85rem;
+  color: #8a5a00;
+}
+.team-picker {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+.team-picker > .muted {
+  margin-top: 0;
+}
+.team-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 12px;
+}
+
+.distribution {
+  margin: 0;
+}
+.distribution details {
+  margin-top: 8px;
+}
+.distribution summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.chart-legend {
+  display: flex;
+  gap: 16px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.swatch.loss {
+  background: var(--chart-loss);
+}
+.swatch.gain {
+  background: var(--chart-gain);
+}
+.swatch.even {
+  background: var(--muted);
+}
+/* On a phone the chart scrolls sideways instead of shrinking until it can't be read. */
+.chart-scroll {
+  overflow-x: auto;
+}
+.chart-frame {
+  position: relative;
+  min-width: 640px;
+}
+.chart-frame svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.chart-frame .grid {
+  stroke: var(--border);
+}
+.chart-frame .zero {
+  stroke: var(--muted);
+}
+.chart-frame .average {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+.chart-frame text {
+  font-size: 12px;
+  fill: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.chart-frame .average-label {
+  fill: var(--text);
+  font-weight: 600;
+}
+.bar {
+  outline: none;
+}
+.bar .hit {
+  fill: transparent;
+}
+.bar.loss path {
+  fill: var(--chart-loss);
+}
+.bar.gain path {
+  fill: var(--chart-gain);
+}
+.bar.even path {
+  fill: var(--muted);
+}
+.bar.active path {
+  opacity: 0.75;
+}
+.bar:focus-visible .hit {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.chart-tooltip {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  .tiles.three,
+  .tiles.two,
+  .team-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -2,9 +2,10 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useLocation } from 'react-router'
 import { apiCall } from '../api'
-import type { Bet, BetIn, HedgeCandidate, HedgeIn, HedgeMode, HedgeResult, LegIn, Match } from '../api'
+import type { Bet, BetIn, HedgeCandidate, HedgeIn, HedgeMode, HedgeProbability, HedgeResult, LegIn, Match } from '../api'
 import LegEditor from '../components/betslip/LegEditor'
 import HedgeScenarioTable from '../components/hedge/HedgeScenarioTable'
+import ProbabilityPanel from '../components/probability/ProbabilityPanel'
 import { money, signedMoney } from '../format'
 import { describeLeg, draftFromPrefill, draftToLegIn, newLegDraft, readHedgePrefill } from '../legs'
 import type { LegDraft } from '../legs'
@@ -12,10 +13,10 @@ import { useResource } from '../useResource'
 
 const MAX_CANDIDATES = 10
 
-/** The result, plus the candidates exactly as sent (used to record a hedge as a real bet). */
+/** The result, plus the request exactly as sent (to record a hedge as a real bet, or run it again). */
 interface Outcome {
   result: HedgeResult
-  sent: LegIn[]
+  sent: HedgeIn
   run: number // counts optimizer runs, so each new result starts with fresh buttons
 }
 
@@ -65,11 +66,15 @@ export default function HedgePage() {
       floor: mode === 'floor' ? floor : null,
       candidates,
     }
+    await run(body)
+  }
+
+  async function run(body: HedgeIn) {
     setError(null)
     setRunning(true)
     try {
       const result = await apiCall<HedgeResult>('POST', '/api/hedge-optimizer', body)
-      setOutcome((prev) => ({ result, sent: candidates, run: (prev?.run ?? 0) + 1 }))
+      setOutcome((prev) => ({ result, sent: body, run: (prev?.run ?? 0) + 1 }))
     } catch (err) {
       setOutcome(null)
       setError(err instanceof Error ? err.message : String(err))
@@ -170,6 +175,8 @@ export default function HedgePage() {
       </section>
 
       {outcome && <Results key={outcome.run} outcome={outcome} />}
+      {/* Outside Results, so an open team picker survives the re-run it causes. */}
+      {outcome && <ProbabilityPanel block={outcome.result.probability} onChanged={() => run(outcome.sent)} />}
     </>
   )
 }
@@ -194,7 +201,7 @@ function Results({ outcome }: { outcome: Outcome }) {
         ) : (
           <ul className="hedge-list">
             {used.map(({ c, j }) => (
-              <HedgeRow key={c.leg_id} candidate={c} legIn={sent[j]} />
+              <HedgeRow key={c.leg_id} candidate={c} legIn={sent.candidates[j]} />
             ))}
           </ul>
         )}
@@ -218,6 +225,8 @@ function Results({ outcome }: { outcome: Outcome }) {
         </div>
       </dl>
 
+      <ExpectedTiles p={result.probability} />
+
       <section className="card wide exposure-card">
         <h2>Before and after, in every scenario</h2>
         <p className="hint">
@@ -227,6 +236,26 @@ function Results({ outcome }: { outcome: Outcome }) {
         <p className="footnote">Scores above {result.max_goals_per_team} goals per team are ignored.</p>
       </section>
     </>
+  )
+}
+
+/** What the hedge costs on average. Nothing when a match has no probabilities (the panel says why). */
+function ExpectedTiles({ p }: { p: HedgeProbability }) {
+  if (p.expected_before === null || p.expected_after === null || p.average_cost === null) return null
+  const cost = p.average_cost
+  return (
+    <dl className="tiles two">
+      <BeforeAfterTile label="Expected P/L (pre-match)" before={p.expected_before} after={p.expected_after} />
+      <div className="tile">
+        <dt>Price of certainty (pre-match)</dt>
+        <dd>{money(Math.abs(cost))}</dd>
+        <dd className="tile-sub">
+          {cost > 0 && `this hedge costs ${money(cost)} on average`}
+          {cost < 0 && `this hedge gains ${money(-cost)} on average, according to these probabilities`}
+          {cost === 0 && 'this hedge costs nothing on average'}
+        </dd>
+      </div>
+    </dl>
   )
 }
 

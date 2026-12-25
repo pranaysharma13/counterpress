@@ -21,6 +21,7 @@ from app.api.calculator import router as calculator_router
 from app.api.exposure import router as exposure_router
 from app.api.markets import router as markets_router
 from app.api.optimizer import router as optimizer_router
+from app.api.probabilities import router as probabilities_router
 from app.data.market_data import MarketDataError
 from app.data.oddspapi_client import OddsPapiError
 from app.db import create_tables
@@ -46,6 +47,7 @@ app.include_router(betslip_router)
 app.include_router(exposure_router)
 app.include_router(optimizer_router)
 app.include_router(markets_router)
+app.include_router(probabilities_router)
 
 
 @app.exception_handler(OddsPapiError)

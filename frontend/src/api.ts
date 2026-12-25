@@ -163,6 +163,101 @@ export interface Exposure {
   matches: UncertainMatch[]
   events: CustomEvent[]
   scenarios: Scenario[] // worst first
+  probability: ExposureProbability | null // null when there are no open bets
+}
+
+// --- Score probabilities (all pre-match) -------------------------------------------------
+
+export type SourceChoice = 'auto' | 'market' | 'model' | 'off'
+
+export interface MatchProbability {
+  match_id: number
+  label: string
+  home_team: string
+  away_team: string
+  choice: SourceChoice
+  source: 'market' | 'model' | null
+  reason: string | null // why there's no source
+  warnings: string[]
+  kickoff: string | null
+  kickoff_status: 'upcoming' | 'started' | 'unknown_today'
+  expected_home_goals: number | null
+  expected_away_goals: number | null
+  tail_mass: number | null // chance of more goals than the score table covers
+  market: {
+    fetched_at: string
+    hours_old: number
+    last_moved_hours: number | null
+    total_line: number | null // over/under line used; null = 1X2 only
+    fit_error: number
+  } | null
+  model: { league: string; fitted_at: string; data_through: string; low_confidence: string[] } | null
+  league: string | null // the saved league and teams, if any
+  model_home_team: string | null
+  model_away_team: string | null
+}
+
+export interface EventProbability {
+  key: string
+  match_id: number
+  match_label: string
+  description: string
+  probability: number
+  is_default: boolean // still the 50% default
+  warning: string | null
+}
+
+export interface ProbabilityBlock {
+  available: boolean
+  missing: { match_id: number; label: string; reason: string }[]
+  matches: MatchProbability[]
+  events: EventProbability[]
+  scenario_probabilities: number[] | null // same order as the scenarios
+}
+
+/** One slice of the P/L axis. No slice crosses $0; low === high is breaking even exactly. */
+export interface DistributionBar {
+  low: number
+  high: number
+  probability: number
+  min_total: number | null // the actual totals inside it; null = empty
+  max_total: number | null
+}
+
+export interface ExposureProbability extends ProbabilityBlock {
+  expected: number | null
+  chance_up: number | null
+  loss_threshold: number
+  chance_lose_more: number | null
+  distribution: DistributionBar[]
+}
+
+export interface HedgeProbability extends ProbabilityBlock {
+  expected_before: number | null
+  expected_after: number | null
+  average_cost: number | null // before - after; negative = the hedge gains on average
+}
+
+export interface GoalModel {
+  league: string
+  name: string
+  season: string
+  fitted_at: string
+  data_through: string
+  match_count: number
+  teams: { name: string; low_confidence: boolean }[] // current season only
+}
+
+export interface GoalModels {
+  models: GoalModel[]
+  not_fitted: string[]
+  min_weighted_matches: number
+}
+
+export interface ModelSuggestion {
+  league: string
+  home_team: string
+  away_team: string
 }
 
 // --- Hedge optimizer --------------------------------------------------------------
@@ -220,6 +315,7 @@ export interface HedgeResult {
   matches: UncertainMatch[]
   events: CustomEvent[]
   scenarios: HedgeScenario[] // worst "after" first
+  probability: HedgeProbability
 }
 
 // --- Markets (OddsPapi pre-match prices, fetched by the backend) ----------------------

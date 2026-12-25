@@ -236,8 +236,9 @@ class Conflict(Exception):
     pass
 
 
-def brute_force_totals(bets: list[PortfolioBet], max_goals: int) -> list[int]:
-    """Every raw score of every open match x every yes/no of every open event, no grouping.
+def brute_force_outcomes(bets: list[PortfolioBet], max_goals: int) -> list[tuple[dict, dict, int]]:
+    """Every raw score of every open match x every yes/no of every open event, no grouping:
+    ({match id: score}, {event key: yes/no}, total profit in cents).
 
     Written independently of portfolio.py: its own event grouping, its own open-bet check.
     """
@@ -285,8 +286,12 @@ def brute_force_totals(bets: list[PortfolioBet], max_goals: int) -> list[int]:
                 p = payout(b, score, events)
                 assert p is not None
                 total += round(round_money(p - b.stake_cents / 100) * 100)
-            out.append(total)
+            out.append((score, events, total))
     return out
+
+
+def brute_force_totals(bets: list[PortfolioBet], max_goals: int) -> list[int]:
+    return [total for _, _, total in brute_force_outcomes(bets, max_goals)]
 
 
 @settings(max_examples=200, deadline=None)

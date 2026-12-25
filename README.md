@@ -12,11 +12,16 @@
 - **Exposure**: for all open bets, the total P/L in every distinct scenario, worst first.
   - Shows worst and best case, open stake and the number of scenarios.
   - Each row expands to show each bet's profit and the example scores behind it.
+  - With pre-match probabilities: the chance of each scenario, expected P/L, the chance of finishing up, the chance of losing more than an amount you pick, and a chart of how likely each total is.
 - **Hedge optimizer**: list the bets you could place now ("candidates") with their current odds, and pick a goal:
   - **Protect me**: make the worst case as good as possible within a budget.
   - **Guarantee at least $F**: the cheapest hedge that guarantees $F whatever happens. If that's impossible, it tells you the best worst case you can reach.
 
-  You get a recommended stake per candidate, before/after numbers for every scenario, and a button that records a hedge on the Bet Slip.
+  You get a recommended stake per candidate, before/after numbers for every scenario, what the hedge costs on average (with pre-match probabilities), and a button that records a hedge on the Bet Slip.
+- **Pre-match probabilities**: where each match's score probabilities come from is always shown, and you can change it.
+  - *Market*: worked back from Pinnacle's odds, if you've fetched them on the Markets tab. Otherwise *Model*: a Dixon-Coles goals model fitted on past results, once you've matched your team names to the league's.
+  - Custom events use your own estimate, 50% until you change it.
+  - If any match has no source, or has already kicked off, the page names it and hides every probability number.
 - **Markets** (optional, needs a free OddsPapi key): today's pre-match prices for a match you've bet on.
   - Link your match to an OddsPapi fixture, pick the bookmakers you can bet at, then fetch odds on click.
   - Per market (match result, over/under, Asian handicap, both teams to score): the best price among *your* bookmakers, Pinnacle's price, the fair price (Pinnacle with its margin removed) and the edge (price × fair probability − 1).
@@ -72,6 +77,21 @@ Both are solved with SciPy's `linprog` (HiGHS). Candidates are included in the s
 
 > Hedging at bookmaker odds usually costs money on average (that's the bookmaker's margin). The optimizer buys certainty, not profit.
 
+### Probabilities: from goals to dollars
+
+Both sources end in the same thing: a table with the probability of every score from 0-0 to 10-10. It is built from the goals each side is expected to score, $\lambda$ (home) and $\mu$ (away), as two Poisson distributions. The **Dixon-Coles** correction $\rho$ then adjusts 0-0, 1-0, 0-1 and 1-1, which plain Poisson gets slightly wrong. $\rho$ is limited so that no cell can go negative, and the small probability of scores above 10 is shared out over the table.
+
+- **Goals model** (one per league):
+
+  $$\log \lambda = c + \text{home} + \text{attack}_{h} - \text{defence}_{a}, \qquad \log \mu = c + \text{attack}_{a} - \text{defence}_{h}$$
+
+  It is fitted by weighted maximum likelihood. Older matches count less (a match loses half its weight in about a year), and a small penalty pulls teams with few matches towards average. Teams with fewer than 20 weighted matches, such as newly promoted ones, are flagged.
+- **Market-implied:** Pinnacle's 1X2 and over/under 2.5 prices with the margin removed, solved for the $\lambda$ and $\mu$ that reproduce them. If 2.5 isn't complete, the nearest complete half-goal line is used; with no line at all, 1X2 only. The page shows which line was used, how old the prices are, and warns when the fit is poor.
+
+A scenario's probability is the sum of its scores' probabilities in each match, multiplied across matches and custom events. **That treats them as independent**, which is a simplification, above all for an event in one of the same matches ("Smith to score" is likelier when their team scores three). Expected P/L is each scenario's P/L times its probability, added up.
+
+Both sources describe a match *before* kick-off, so a match that has started has no probabilities. The kick-off time comes from the linked OddsPapi fixture. Without one, a match dated before today (your computer's date) counts as started, and a match dated today is allowed with a warning.
+
 ## Tech stack
 
 - **Backend:** Python, FastAPI, Pydantic, SQLAlchemy 2.0 with SQLite, NumPy and SciPy
@@ -90,15 +110,22 @@ backend/
       portfolio.py    exposure: scenarios and P/L of open bets
       optimizer.py    hedge optimizer (linear programs)
       markets.py      parses OddsPapi odds: best price, fair price, edge
-    data/          the OddsPapi client (the only code that talks to it) and its caching
-    api/           thin FastAPI routes (bet slip, exposure, optimizer, markets, calculator)
-    models.py      SQLAlchemy tables: matches, bets, legs (money in cents), OddsPapi cache, settings
-  scripts/         capture_oddspapi.py: a one-off sample capture (output is git-ignored)
+      goals_model.py  Dixon-Coles fit and score tables
+      implied_goals.py  expected goals from Pinnacle's prices
+      probabilities.py  scenario probabilities, expected P/L, distribution
+      team_names.py   suggests which league team a name means
+    data/          the OddsPapi client (the only code that talks to it) and its caching,
+                   the Football-Data file reader, fitted models, each match's source
+    api/           thin FastAPI routes (bet slip, exposure, optimizer, markets, probabilities, calculator)
+    models.py      SQLAlchemy tables: matches, bets, legs (money in cents), OddsPapi cache,
+                   fitted models, probability settings
+  scripts/         import_football_data.py, fit_models.py, and capture_oddspapi.py
+                   (a one-off sample capture; its output is git-ignored)
   tests/           pytest + Hypothesis
 frontend/
   src/
     pages/         Bet Slip, Exposure, Hedge, Markets, Calculator
-    components/    forms, bet cards, scenario tables, price tables
+    components/    forms, bet cards, scenario tables, price tables, probability panel and chart
 ```
 
 ## Running it locally
@@ -156,10 +183,34 @@ The key stays on the server: only the backend calls OddsPapi, the browser never 
 
 **Data terms.** OddsPapi's terms don't allow redistributing their data. Prices are stored only in your local, git-ignored database, and no OddsPapi data is committed to this repository: the tests use hand-written data with made-up prices.
 
+### Match data for score probabilities
+
+The goals model is fitted on historical results from [Football-Data.co.uk](https://www.football-data.co.uk): the Premier League, La Liga, Serie A, Bundesliga and Ligue 1, last 10 seasons. Their terms make the data available to private individuals for league match prediction, not for commercial use. So you download the files yourself, by hand, and they are never committed (`backend/data/football_data/` is git-ignored). Counterpress has no downloader for their site.
+
+1. On each country's page ([England](https://www.football-data.co.uk/englandm.php), [Spain](https://www.football-data.co.uk/spainm.php), [Italy](https://www.football-data.co.uk/italym.php), [Germany](https://www.football-data.co.uk/germanym.php), [France](https://www.football-data.co.uk/francem.php)), click the top-division link under each season you want, and save the files in the repo root (the folder containing `backend/` and `frontend/`). Your browser names repeats `E0 (1).csv`, `E0 (2).csv` and so on; that's fine. `.csv` files in the repo root are git-ignored.
+2. Import them (no network requests; the season is read from the match dates, not the file name):
+
+   ```bash
+   cd backend
+   python scripts/import_football_data.py --dry-run   # see what it would import
+   python scripts/import_football_data.py             # import, leaving the originals in place
+   python scripts/import_football_data.py --move      # or: import, then delete each imported original
+   ```
+
+   It looks only at the top level of the repo root, not subfolders; use `--source DIR` for another folder. `--move` deletes only files imported in that run, never skipped ones. It copies each file to `backend/data/football_data/<season>/<league>.csv`, explains every file it skips, and lists which of the 50 league/season files are still missing. Import again whenever you download a newer copy of the current season.
+
+3. Fit the model (or use the **Fit the model** / **Refit** button on the Exposure and Hedge pages). It takes a few seconds. Do it again after each import:
+
+   ```bash
+   python -m scripts.fit_models
+   ```
+
+Only dates, teams and full-time goals are read; the odds columns are ignored. Football-Data has no Champions League files, so Champions League matches use prices from the Markets tab only.
+
 ## Tests
 
 ```bash
-cd backend && pytest                       # about 250 tests, including property-based tests
+cd backend && pytest                       # about 380 tests, including property-based tests
 cd frontend && npx tsc -b && npm run lint  # type-check and lint
 ```
 
@@ -167,13 +218,15 @@ The testing approach is to **check clever code against a brute-force version of 
 
 - **Exposure grouping:** a Hypothesis test generates random bets (all markets, quarter lines, parlays, finished matches, custom events with differently spelled descriptions). It compares the grouped scenarios against a brute force that loops over every raw score with no grouping. Worst case, best case and the set of totals must match.
 - **Optimizer:** the LP is cross-checked against the closed-form hedge calculator. For one bet against its exact opposite, "Protect me" must equal the full hedge and "Guarantee at least" must equal `hedge_for_floor`, to the cent. A property test also checks that the LP's worst case is never beaten by a grid search over stakes in \$0.50 steps.
+- **Probabilities:** the goals model is fitted on simulated seasons with known strengths and must recover them, and its gradient is checked against finite differences. The market solver must recover the expected goals that generated its input. Scenario probabilities must sum to 1, and expected P/L must match a brute-force sum over raw scores. No real results are used in any test.
 - **No network in tests:** the OddsPapi client takes the function that performs HTTP requests as a parameter, so tests pass in a fake. That also lets them check that a fake API key never appears in any response or log line, even when an error message contains the full URL.
-- **No silent changes:** a golden-file test pins the exposure output to what it was before the optimizer refactor, byte for byte.
+- **No silent changes:** a golden-file test pins the exposure output to what it was before the optimizer refactor (the newer `probability` block is left out of the comparison).
 
 ## Roadmap
 
-- **Goal model:** a Poisson model of goals per team, plus a simulator, to put probabilities and expected value on each scenario.
-- **Outcome predictor:** a machine-learning model for match outcomes, compared with the Poisson baseline.
+- **Backtest:** how well the goals model's probabilities hold up on past seasons, compared with closing odds. This is also where its time decay gets tuned.
+- **In-play probabilities:** from the current score and minute, for matches that have started.
+- **Outcome predictor:** a machine-learning model for match outcomes, compared with the goals model.
 - **Hedge timing:** reinforcement learning to explore *when* to hedge during a match, not just how much.
 
 ## Disclaimer

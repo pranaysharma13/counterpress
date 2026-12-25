@@ -9,12 +9,13 @@ setup hint, and reading an already-stored snapshot still works.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.common import leg_spec, load_all_bets, portfolio_bet
+from app.api.common import get_now, leg_spec, load_all_bets, portfolio_bet
 from app.core import markets as mk
 from app.core import portfolio
 from app.data import market_data
@@ -43,10 +44,6 @@ def oddspapi_or_none() -> OddsPapiClient | None:
         return get_oddspapi()
     except NotConfigured:
         return None
-
-
-def get_now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 def _require(client: OddsPapiClient | None) -> OddsPapiClient:

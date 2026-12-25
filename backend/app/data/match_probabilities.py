@@ -1,0 +1,237 @@
+"""Choose where each match's score probabilities come from.
+
+For every uncertain match, in "auto" mode:
+    1. market: a Market Check snapshot with a complete Pinnacle 1X2, however old (its age is shown);
+    2. model:  the fitted goals model, if the match is mapped to a league and two teams;
+    3. none.
+The user can force market or model, or turn a match off. A forced source that isn't
+available counts as "none": silently switching would show numbers the user didn't ask for.
+
+Both sources are PRE-MATCH. Once a match has kicked off it has no source at all, whatever
+the user picked.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from typing import Literal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core import markets as mk
+from app.core.goals_model import GoalsModelError, ScoreMatrix, score_matrix
+from app.core.implied_goals import DEFAULT_RHO, ImpliedGoals, market_inputs, solve_implied_goals
+from app.core.portfolio import CustomEvent, EventKey
+from app.core.probabilities import DEFAULT_EVENT_PROBABILITY, KickoffStatus, kickoff_status
+from app.data import market_data
+from app.data.football_data import LEAGUES
+from app.data.goal_fits import StoredModel, stored_models
+from app.models import EventProbability, Match, MatchModel
+
+Choice = Literal["auto", "market", "model", "off"]
+Source = Literal["market", "model"]
+
+FIT_ERROR_WARNING = 0.01               # a gap of 1 percentage point between prices and table
+OLD_DATA = timedelta(days=30)          # model results older than this get a warning
+
+
+@dataclass(frozen=True)
+class MarketDetails:
+    fetched_at: datetime
+    hours_old: float
+    last_moved_hours: float | None     # since any of the prices used last changed
+    total_line: float | None           # the over/under line used; None = 1X2 only
+    fit_error: float
+
+
+@dataclass(frozen=True)
+class ModelDetails:
+    league: str
+    fitted_at: datetime
+    data_through: date
+    low_confidence: tuple[str, ...]
+
+
+@dataclass
+class MatchProbability:
+    match: Match
+    choice: Choice
+    kickoff: datetime | None
+    status: KickoffStatus
+    source: Source | None = None
+    reason: str | None = None          # why there's no source
+    lam: float | None = None
+    mu: float | None = None
+    table: ScoreMatrix | None = None
+    market: MarketDetails | None = None
+    model: ModelDetails | None = None
+    warnings: list[str] = field(default_factory=list)
+    mapping: MatchModel | None = None
+
+
+def _hours(since: datetime, now: datetime) -> float:
+    return max(0.0, (now - since).total_seconds() / 3600)
+
+
+class _Sources:
+    """What the database has, loaded once per request."""
+
+    def __init__(self, db: Session, now: datetime) -> None:
+        self.db, self.now = db, now
+        self.models = stored_models(db)
+        self.definitions = market_data.cached_definitions(db) or {}
+
+    def mapped_model(self, mapping: MatchModel | None) -> StoredModel | None:
+        if mapping is None or mapping.league is None:
+            return None
+        stored = self.models.get(mapping.league)
+        # After a new season is imported, a mapped team may have been relegated.
+        if stored is None or mapping.home_team not in stored.teams or mapping.away_team not in stored.teams:
+            return None
+        return stored
+
+    def market(self, out: MatchProbability) -> str | None:
+        """Fill in the market source, or return why it isn't available."""
+        fixture = out.match.oddspapi_fixture_id
+        if fixture is None:
+            return "not linked to an OddsPapi fixture (Markets tab)"
+        snapshot = market_data.latest_snapshot(self.db, fixture)
+        if snapshot is None:
+            return "no odds fetched yet (Markets tab)"
+        inputs = market_inputs(mk.parse_odds(snapshot.odds, self.definitions, ()))
+        if inputs is None:
+            return "the fetched odds have no complete Pinnacle match-result prices"
+
+        stored = self.mapped_model(out.mapping)
+        implied: ImpliedGoals = solve_implied_goals(inputs, stored.model.rho if stored else DEFAULT_RHO)
+        out.source, out.lam, out.mu = "market", implied.lam, implied.mu
+        out.table = score_matrix(implied.lam, implied.mu, implied.rho)
+        hours_old = _hours(snapshot.fetched_at, self.now)
+        out.market = MarketDetails(
+            fetched_at=snapshot.fetched_at,
+            hours_old=hours_old,
+            last_moved_hours=None if inputs.last_moved is None else _hours(inputs.last_moved, self.now),
+            total_line=implied.total_line,
+            fit_error=implied.fit_error,
+        )
+        if hours_old > mk.STALE_AFTER.total_seconds() / 3600:
+            out.warnings.append("These odds were fetched over 24 hours ago. Fetch them again on the Markets tab.")
+        elif inputs.last_moved is not None and self.now - inputs.last_moved > mk.STALE_AFTER:
+            out.warnings.append("Pinnacle's prices haven't moved in over 24 hours, so they may be out of date.")
+        if implied.total_line is None:
+            out.warnings.append("No over/under line to use, so the total number of goals is less certain.")
+        if implied.fit_error > FIT_ERROR_WARNING:
+            out.warnings.append(
+                f"The score table misses Pinnacle's prices by up to {implied.fit_error * 100:.1f} percentage points."
+            )
+        return None
+
+    def goals_model(self, out: MatchProbability) -> str | None:
+        mapping = out.mapping
+        if mapping is None or mapping.league is None:
+            return "no league and teams picked for the model"
+        stored = self.mapped_model(mapping)
+        if stored is None:
+            if mapping.league not in self.models:
+                return f"the {LEAGUES.get(mapping.league, mapping.league)} model hasn't been fitted"
+            return "the picked teams aren't in the league's current season"
+        assert mapping.home_team is not None and mapping.away_team is not None  # mapped_model checked
+        model = stored.model
+        try:
+            lam, mu = model.expected_goals(mapping.home_team, mapping.away_team)
+        except GoalsModelError as exc:
+            return str(exc)
+        out.source, out.lam, out.mu = "model", lam, mu
+        out.table = score_matrix(lam, mu, model.rho)
+        low = tuple(t for t in (mapping.home_team, mapping.away_team) if model.low_confidence(t))
+        out.model = ModelDetails(mapping.league, stored.fitted_at, model.data_through, low)
+        if low:
+            out.warnings.append(
+                f"Low confidence: few recent matches in this league for {' and '.join(low)}. "
+                "Ratings like that are pulled towards average, which can flatter newly promoted teams."
+            )
+        if self.now.date() - model.data_through > OLD_DATA:
+            out.warnings.append("The model's results are over 30 days old. Import newer files and refit.")
+        return None
+
+
+def match_status(kickoff: datetime | None, match: Match, now: datetime) -> KickoffStatus:
+    # astimezone() with no argument converts to this computer's time zone. The backend runs on
+    # the user's own computer, so that's the calendar they entered the match date from.
+    return kickoff_status(kickoff, match.match_date, now, today=now.astimezone().date())
+
+
+def started_reason(status: KickoffStatus) -> str | None:
+    return "has kicked off: these are pre-match probabilities only" if status == "started" else None
+
+
+def match_probability(sources: _Sources, match: Match, mapping: MatchModel | None) -> MatchProbability:
+    kickoff = market_data.kickoff_for(sources.db, match.oddspapi_fixture_id)
+    choice: Choice = mapping.source if mapping else "auto"  # type: ignore[assignment]  (checked when saved)
+    out = MatchProbability(match, choice, kickoff, match_status(kickoff, match, sources.now), mapping=mapping)
+
+    # Before anything else: after kick-off no pre-match source is right, forced or not.
+    out.reason = started_reason(out.status)
+    if out.reason:
+        return out
+    if choice == "off":
+        out.reason = "turned off"
+        return out
+
+    if choice in ("auto", "market"):
+        no_market = sources.market(out)
+    if choice in ("auto", "model") and out.source is None:
+        no_model = sources.goals_model(out)
+    if out.source is None:
+        if choice == "market":
+            out.reason = f"Market was picked, but {no_market}"
+        elif choice == "model":
+            out.reason = f"Model was picked, but {no_model}"
+        else:
+            out.reason = f"{no_market}, and {no_model}"
+        return out
+    if out.status == "unknown_today":
+        out.warnings.insert(0, "Kick-off time unknown and the match is today. If it has started, set it to Off.")
+    return out
+
+
+def match_probabilities(db: Session, match_ids: Sequence[int], now: datetime) -> list[MatchProbability]:
+    sources = _Sources(db, now)
+    mappings = {m.match_id: m for m in db.scalars(select(MatchModel).where(MatchModel.match_id.in_(match_ids)))}
+    matches = {m.id: m for m in db.scalars(select(Match).where(Match.id.in_(match_ids)))}
+    return [match_probability(sources, matches[i], mappings.get(i)) for i in match_ids]
+
+
+# ---------------------------------------------------------------------------
+# Custom events: the user's own estimates
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class EventEstimate:
+    event: CustomEvent
+    probability: float
+    is_default: bool        # nobody has set it: 50%
+    warning: str | None
+
+
+def event_estimates(db: Session, events: Sequence[CustomEvent], now: datetime) -> list[EventEstimate]:
+    saved: Mapping[EventKey, float] = {
+        (r.match_id, r.event_key): r.probability for r in db.scalars(select(EventProbability))
+    }
+    out: list[EventEstimate] = []
+    for e in events:
+        match = db.get(Match, e.match_id)
+        assert match is not None
+        kickoff = market_data.kickoff_for(db, match.oddspapi_fixture_id)
+        started = match_status(kickoff, match, now) == "started"
+        out.append(EventEstimate(
+            event=e,
+            probability=saved.get(e.key, DEFAULT_EVENT_PROBABILITY),
+            is_default=e.key not in saved,
+            # It's the user's own number, so it isn't wrong by itself after kick-off, only maybe old.
+            warning="The match has kicked off. Check that your estimate still holds." if started else None,
+        ))
+    return out
