@@ -1,0 +1,100 @@
+"""Made-up leagues with known strengths, so tests know the TRUE probability of every match.
+
+Teams, results and odds are all invented here. `write_files` saves them with the same column
+names as Football-Data.co.uk's files.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+import numpy as np
+
+from app.core.backtest import TOTAL_LINE, BacktestMatch, read_prices, sources_for
+from app.core.goals_model import MatchResult, score_matrix
+from app.core.implied_goals import table_probabilities
+from app.data.backtest_data import ODDS_COLUMNS
+from app.data.football_data import LEAGUES
+
+FIRST_HALF_SHARE = 0.45
+MARGIN = {"pinnacle": 1.025, "average": 1.06}
+NOISE = {"pinnacle": 0.02, "average": 0.05}    # how far each source's goals are from the truth
+
+
+@dataclass(frozen=True)
+class FakeLeague:
+    matches: list[BacktestMatch]
+    truth: dict[tuple[date, str, str], np.ndarray]     # [home, draw, away, over 2.5]
+    cells: list[dict[str, str]]                        # the same matches as rows of a file
+
+
+def fake_league(
+    seasons: Sequence[str], teams: int = 10, seed: int = 0, prefix: str = "Team", promoted: int = 1, meetings: int = 1
+) -> FakeLeague:
+    """Everyone plays everyone home and away `meetings` times, one round a week. Each summer
+    `promoted` teams that have never played before replace the last ones."""
+    rng = np.random.default_rng(seed)
+    names = [f"{prefix} {i:02d}" for i in range(teams)]
+    attack = dict(zip(names, rng.normal(0, 0.3, teams)))
+    defence = dict(zip(names, rng.normal(0, 0.25, teams)))
+    next_name = teams
+    matches, truth, cells = [], {}, []
+    for number, season in enumerate(seasons):
+        if number:
+            for _ in range(promoted):
+                gone, new = names.pop(), f"{prefix} {next_name:02d}"
+                next_name += 1
+                names.insert(0, new)
+                # A little weaker than average, as promoted teams usually are.
+                attack[new], defence[new] = rng.normal(-0.2, 0.1), rng.normal(-0.2, 0.1)
+        day = date(2000 + int(season[:2]), 8, 11)
+        for round_number, pairs in enumerate(_rounds(names) * meetings):
+            for i, (home, away) in enumerate(pairs):
+                kickoff_day = day + timedelta(days=7 * round_number + i % 2)
+                lam = math.exp(0.1 + 0.25 + attack[home] - defence[away])
+                mu = math.exp(0.1 + attack[away] - defence[home])
+                early = rng.poisson(lam * FIRST_HALF_SHARE), rng.poisson(mu * FIRST_HALF_SHARE)
+                goals = (int(early[0] + rng.poisson(lam * (1 - FIRST_HALF_SHARE))),
+                         int(early[1] + rng.poisson(mu * (1 - FIRST_HALF_SHARE))))
+                row = {"Date": f"{kickoff_day:%d/%m/%Y}", "HomeTeam": home, "AwayTeam": away,
+                       "FTHG": str(goals[0]), "FTAG": str(goals[1]), "HTHG": str(early[0]), "HTAG": str(early[1])}
+                for source in ("pinnacle", "average"):
+                    off = np.exp(rng.normal(0, NOISE[source], 2))
+                    p = table_probabilities(score_matrix(lam * off[0], mu * off[1]).probs, TOTAL_LINE)
+                    odds = [1 / (x * MARGIN[source]) for x in (p[0], p[1], p[2], p[3], 1 - p[3])]
+                    columns = ODDS_COLUMNS[(source, "result")] + ODDS_COLUMNS[(source, "over_under")]
+                    row |= {c: f"{max(1.01, o):.2f}" for c, o in zip(columns, odds)}
+                cells.append({"season": season, **row})
+                truth[(kickoff_day, home, away)] = table_probabilities(score_matrix(lam, mu).probs, TOTAL_LINE)
+                half_time = int(early[0]), int(early[1])
+                matches.append(BacktestMatch(
+                    season, MatchResult(kickoff_day, home, away, *goals, sum(half_time)), half_time,
+                    {key: read_prices([row[c] for c in columns])
+                     for key, columns in ODDS_COLUMNS.items() if key[0] in sources_for(season)},
+                ))
+    return FakeLeague(matches, truth, cells)
+
+
+def _rounds(names: Sequence[str]) -> list[list[tuple[str, str]]]:
+    """A round-robin by the circle method: one team stays put, the others move round."""
+    circle, half = list(names), len(names) // 2
+    first = []
+    for number in range(len(names) - 1):
+        pairs = list(zip(circle[:half], reversed(circle[half:])))
+        first.append([(a, h) if number % 2 else (h, a) for h, a in pairs])
+        circle = [circle[0], circle[-1], *circle[1:-1]]
+    return first + [[(a, h) for h, a in pairs] for pairs in first]
+
+
+def write_files(folder, seasons: Sequence[str], teams: int = 6, seed: int = 0, meetings: int = 2) -> None:
+    """One file per season for each of the five leagues."""
+    for number, league in enumerate(LEAGUES):
+        fake = fake_league(seasons, teams, seed + number, prefix=league, meetings=meetings)
+        for season in seasons:
+            rows = [{k: v for k, v in c.items() if k != "season"} for c in fake.cells if c["season"] == season]
+            path = folder / season / f"{league}.csv"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("\n".join([",".join(rows[0]), *(",".join(r.values()) for r in rows)]) + "\n")

@@ -490,3 +490,132 @@ async function errorMessage(res: Response): Promise<string> {
   }
   return `Request failed (${res.status})`
 }
+
+// --- Model Lab (saved backtest results) -----------------------------------------
+
+export interface Interval {
+  value: number | null
+  low: number | null // null = too few weeks to give a 95% range
+  high: number | null
+}
+
+export type Forecast = 'naive' | 'model_today' | 'model_tuned' | 'pinnacle' | 'average'
+
+export interface Scoreboard {
+  count: number
+  dropped: Record<string, number> // reason -> matches, e.g. { pinnacle_missing: 5 }
+  rows: { forecast: Forecast; log_loss: number; brier: number; gap_closed: Interval | null }[]
+  differences: { forecast: Forecast; versus: Forecast; log_loss: Interval; brier: Interval }[]
+  gap_reference?: Forecast // missing when no match could be compared
+}
+
+export interface CalibrationBin {
+  count: number
+  predicted: number
+  observed: number
+  low: number
+  high: number
+}
+
+export type CalibrationOutcome = 'home' | 'draw' | 'away' | 'over'
+
+export interface CalibrationSeries {
+  forecast: Forecast
+  outcome: CalibrationOutcome
+  bins: CalibrationBin[]
+}
+
+export interface HalfTimeBoard extends Scoreboard {
+  leaders: { forecast: Forecast; count: number; predicted: number; won: Interval; difference: Interval }[]
+  without_total: Record<string, number>
+}
+
+export interface GoalsCheck {
+  predicted: number
+  actual: number
+  difference: Interval
+}
+
+export interface ConfidenceGroup {
+  group: 'low' | 'enough'
+  matches: number
+  team_matches: number
+  log_loss: number
+  naive_log_loss: number
+  versus_naive: Interval
+  goals: { scored: GoalsCheck; conceded: GoalsCheck }
+}
+
+export interface BacktestReport {
+  seasons: string[] // e.g. ["2223", "2324", "2425"]
+  matches: number
+  last_match: string
+  new_team_matches: number
+  result: Scoreboard
+  over_under: Scoreboard
+  calibration: CalibrationSeries[]
+  half_time: HalfTimeBoard
+  confidence: { forecast: Forecast; groups: ConfidenceGroup[] }[]
+}
+
+export interface ModelSettings {
+  xi: number
+  half_life_days: number
+  prior_sd: number
+}
+
+export interface GridCell extends ModelSettings {
+  log_loss: number
+  versus_today: Interval
+}
+
+export interface TunedVersusToday {
+  count: number
+  today_log_loss: number
+  tuned_log_loss: number
+  log_loss: Interval
+  brier: Interval
+  verdict: 'better' | 'worse' | 'no_clear_difference'
+}
+
+export interface CodeVersion {
+  commit: string | null
+  uncommitted_changes: boolean | null
+}
+
+export interface TuningResults {
+  ran_at: string
+  code: CodeVersion
+  today: ModelSettings
+  best: ModelSettings
+  picked_today: boolean
+  on_edge: ('half_life' | 'prior_sd')[]
+  count: number
+  grid: GridCell[]
+  report: BacktestReport
+}
+
+export interface ExamPart {
+  tuned_versus_today: TunedVersusToday | null // null = tuning picked today's settings
+  report: BacktestReport
+}
+
+export interface ExamResults extends ExamPart {
+  today: ModelSettings
+  tuned: ModelSettings
+  extra: ExamPart | null
+}
+
+export interface ExamRun {
+  started_at: string
+  finished_at: string | null // null = stopped before the end
+  settings: { today: ModelSettings; tuned: ModelSettings }
+  different_settings: boolean
+  code: CodeVersion
+}
+
+export interface ModelLab {
+  tuning: TuningResults | null
+  exam: ExamResults | null
+  exam_runs: ExamRun[]
+}

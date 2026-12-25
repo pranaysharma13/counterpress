@@ -270,6 +270,7 @@ footer {
 
 .tabs {
   display: flex;
+  flex-wrap: wrap; /* on a phone the tabs take two rows instead of running off the side */
   gap: 4px;
   margin-bottom: 20px;
   border-bottom: 1px solid var(--border);
@@ -940,4 +941,90 @@ input.money-input {
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 0 12px;
   align-items: end;
+}
+
+/* --- Model Lab ---------------------------------------------------------------------- */
+
+.lab {
+  display: grid;
+  /* minmax(0, ...) so a wide table scrolls inside its card instead of stretching the page. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.lab h3 {
+  margin: 20px 0 0;
+  font-size: 1rem;
+}
+.lab pre {
+  margin: 8px 0 0;
+  overflow-x: auto;
+}
+.lab > .note {
+  margin: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+.lab-sentence {
+  margin: 4px 0 8px;
+  font-weight: 600;
+}
+.lab-details {
+  margin-top: 12px;
+}
+.lab-details summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.lab-details ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  font-size: 0.92rem;
+}
+.lab-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lab-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+.calibration .chart-frame {
+  max-width: 720px;
+  min-width: 480px;
+}
+.calibration-point {
+  outline: none;
+}
+.calibration-point .hit {
+  fill: transparent;
+}
+.calibration-point .whisker {
+  stroke: var(--chart-gain);
+  stroke-width: 2;
+  opacity: 0.55;
+}
+.calibration-point circle {
+  fill: var(--chart-gain);
+  stroke: var(--card);
+  stroke-width: 2;
+}
+.calibration-point.active .whisker {
+  opacity: 1;
+}
+.calibration-point:focus-visible .hit {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+/* An interval broken over three lines is unreadable; the table scrolls sideways instead. */
+.lab td:not(:first-child) {
+  white-space: nowrap;
+}
+.settings-grid td.marked {
+  font-weight: 700;
+  box-shadow: inset 0 0 0 2px var(--text);
 }

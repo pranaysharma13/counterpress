@@ -1,0 +1,277 @@
+"""The backtest's files, commands, exam lock and API route. Made-up files only."""
+
+import json
+import re
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from app.api.model_lab import get_results_path
+from app.core.backtest import EXAM, LEARNING, TODAY, TUNING, Settings
+from app.data.backtest_data import load_matches, read_season
+from app.data.backtest_results import BacktestResultsError, empty_results, load_results
+from app.data.football_data import FootballDataError, read_matches
+from app.main import app
+from scripts import backtest as script
+from tests.fake_seasons import fake_league, write_files
+
+ALL = [*LEARNING, *TUNING, *EXAM, "2526"]
+OTHER = Settings.from_half_life(900, 0.45)
+
+
+@pytest.fixture(scope="module")
+def files(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("football_data")
+    write_files(folder, ALL, teams=4)
+    return folder
+
+
+@pytest.fixture
+def quick(monkeypatch):
+    """Two settings instead of 25, so `tune` finishes in a second or two."""
+    monkeypatch.setattr(script, "GRID", (TODAY, OTHER))
+
+
+@pytest.fixture
+def no_predictions(monkeypatch):
+    """For tests about the lock and the results file, which don't care what the scores are."""
+    class NoMatches:
+        matches = ()
+
+        def select(self, keep):
+            return self
+
+    monkeypatch.setattr(script, "predict", lambda leagues, seasons, settings, workers: ({}, {s: {} for s in settings}))
+    monkeypatch.setattr(script, "build_pool", lambda *args: NoMatches())
+    monkeypatch.setattr(script, "report", lambda pool, seasons: {"seasons": list(seasons)})
+    monkeypatch.setattr(script, "tuned_versus_today", lambda pool: None)
+
+
+def run(command, files, results, *flags):
+    workers = [] if command == "check" else ["--workers", "1"]
+    return script.main([command, *workers, *flags], files, results)
+
+
+@pytest.fixture(scope="module")
+def tuned_results(files, tmp_path_factory):
+    """A results file after `tune`, made once and copied by the tests that need it."""
+    path = tmp_path_factory.mktemp("results") / "results.json"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(script, "GRID", (TODAY, OTHER))
+        assert run("tune", files, path) == 0
+    data = json.loads(path.read_text())
+    # Which one wins on made-up data is luck, so decide it: the exam then has two to compare.
+    data["tuning"] |= {"best": script.settings_json(OTHER), "picked_today": False}
+    return json.dumps(data)
+
+
+@pytest.fixture
+def tuned(tuned_results, tmp_path):
+    path = tmp_path / "results.json"
+    path.write_text(tuned_results)
+    return path
+
+
+# ---------------------------------------------------------------------------
+# Reading files
+# ---------------------------------------------------------------------------
+
+def test_reads_the_same_matches_as_the_app(files):
+    for season in ("1718", "2526"):
+        path = files / season / "SP1.csv"
+        assert [m.result for m in read_season(path, season)] == read_matches(path)
+
+
+def test_reads_closing_odds_and_both_teams_half_time_goals(tmp_path):
+    path = tmp_path / "E0.csv"
+    header = "Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,HTHG,HTAG,PSH,PSCH,PSCD,PSCA,PC>2.5,PC<2.5,AvgCH,AvgCD,AvgCA"
+    path.write_text(header + "\n"
+                    "E0,12/08/19,Reds,Blues,2,1,1,1,9.99,2.00,3.60,4.00,1.90,2.00,2.0,3.4,x\n"   # dd/mm/yy
+                    "E0,13/08/2019,Greens,Golds,0,0,1,0,9.99,,3.60,4.00,1.90,2.00,2.0,3.4,3.9\n"
+                    "E0,14/08/2019,Greens,Reds,,,,,,,,,,,,,\n")                                    # not played
+    first, second = read_season(path, "1920")
+    assert (first.result.day.year, first.half_time, first.result.first_half_goals) == (2019, (1, 1), 2)
+    total = 1 / 2.00 + 1 / 3.60 + 1 / 4.00
+    assert first.price("pinnacle", "result").fair == pytest.approx((0.5 / total, 1 / 3.6 / total, 0.25 / total))
+    assert first.price("average", "result").problem == "unreadable"
+    assert first.price("average", "over_under").problem == "missing"    # the file has no such column
+    assert second.price("pinnacle", "result").problem == "missing"
+    assert second.half_time is None                                     # 1-0 at half-time, 0-0 at the end
+
+
+def test_unreadable_files_are_named(tmp_path):
+    path = tmp_path / "E0.csv"
+    path.write_text("Div,Date,HomeTeam,AwayTeam,FTHG\n")
+    with pytest.raises(FootballDataError, match="1920/E0.csv has no FTAG"):
+        read_season(path, "1920")
+    path.write_text("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG\nE0,2019-08-12,A,B,1,0\n")
+    with pytest.raises(FootballDataError, match="line 2"):
+        read_season(path, "1920")
+
+
+def test_pinnacle_columns_are_ignored_after_2024_25(files):
+    header = (files / "2526" / "E0.csv").read_text().split("\n")[0]
+    assert "PSCH" in header    # the file has them
+    assert {source for m in load_matches("E0", ["2526"], files) for source, _ in m.prices} == {"average"}
+
+
+# ---------------------------------------------------------------------------
+# Commands
+# ---------------------------------------------------------------------------
+
+def test_tune_never_opens_a_later_file(files, tmp_path, monkeypatch, quick):
+    opened = []
+    real = Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes", lambda self: (opened.append(self.parent.name), real(self))[1])
+    assert run("tune", files, tmp_path / "r.json") == 0
+    assert set(opened) == {*LEARNING, *TUNING}
+
+
+def test_tune_then_exam(files, tuned, capsys):
+    assert run("exam", files, tuned) == 0
+    results = load_results(tuned)
+    exam = results["exam"]
+    assert exam["report"]["seasons"] == list(EXAM)
+    assert exam["extra"]["report"]["seasons"] == ["2526"]
+    assert exam["tuned"]["half_life_days"] == pytest.approx(900)
+    # Every match counts when settings are compared: 4 teams, 2 meetings home and away, 5 leagues.
+    assert exam["tuned_versus_today"]["count"] == 3 * 24 * 5 == exam["report"]["matches"]
+    assert results["exam_runs"][0]["finished_at"] and not results["exam_runs"][0]["different_settings"]
+    assert results["tuning"]["report"]["seasons"] == list(TUNING)
+    # Nothing that identifies a team or a match gets saved, and no score is printed on the way.
+    assert not re.search(r"(E0|SP1|I1|D1|F1) \d\d", tuned.read_text())
+    assert "log loss" not in capsys.readouterr().out.lower()
+
+
+def test_several_cores_give_the_same_results_as_one(files):
+    leagues = script.load_all([*LEARNING, "1920"], files)
+    alone, together = (script.predict(leagues, ["1920"], [TODAY], workers) for workers in (1, 2))
+    for league in leagues:
+        np.testing.assert_array_equal(alone[1][TODAY][league].table, together[1][TODAY][league].table)
+        np.testing.assert_array_equal(alone[0][league].naive, together[0][league].naive)
+
+
+def test_exam_needs_tune_first(files, tmp_path, capsys):
+    path = tmp_path / "r.json"
+    assert run("exam", files, path) == 1
+    assert "tune` first" in capsys.readouterr().out and not path.exists()
+
+
+def change_tuned_settings(path):
+    data = json.loads(path.read_text())
+    data["tuning"]["best"] = script.settings_json(Settings.from_half_life(180, 0.15))
+    path.write_text(json.dumps(data))
+
+
+def test_exam_refuses_changed_settings_unless_told(files, tuned, capsys, no_predictions):
+    assert run("exam", files, tuned) == 0
+    assert run("exam", files, tuned) == 0                         # the same settings are fine
+    change_tuned_settings(tuned)
+    before = tuned.read_text()
+    capsys.readouterr()
+    assert run("exam", files, tuned) == 1
+    assert "Refused" in capsys.readouterr().out and tuned.read_text() == before
+
+    assert run("exam", files, tuned, "--different-settings") == 0
+    assert [r["different_settings"] for r in load_results(tuned)["exam_runs"]] == [False, False, True]
+
+
+def test_a_changed_app_setting_is_refused_too(files, tuned, monkeypatch, no_predictions):
+    assert run("exam", files, tuned) == 0
+    monkeypatch.setattr(script, "TODAY", Settings(TODAY.xi, 0.25))
+    assert run("exam", files, tuned) == 1
+
+
+def test_a_crashed_exam_still_counts(files, tuned, monkeypatch, no_predictions):
+    def crash(*args):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(script, "predict", crash)
+        with pytest.raises(KeyboardInterrupt):
+            run("exam", files, tuned)
+    results = load_results(tuned)
+    assert results["exam"] is None and results["exam_runs"][0]["finished_at"] is None
+    change_tuned_settings(tuned)
+    assert run("exam", files, tuned) == 1
+
+
+def test_tuning_again_keeps_the_exam(files, tuned, quick):
+    data = json.loads(tuned.read_text())
+    data |= {"exam": {"kept": True}, "exam_runs": [{"kept": True}]}
+    tuned.write_text(json.dumps(data))
+    assert run("tune", files, tuned) == 0
+    after = load_results(tuned)
+    assert (after["exam"], after["exam_runs"]) == (data["exam"], data["exam_runs"])
+    assert after["tuning"]["ran_at"] > data["tuning"]["ran_at"]
+
+
+def test_when_tuning_picks_todays_settings(files, tuned, capsys):
+    data = json.loads(tuned.read_text())
+    data["tuning"] |= {"best": script.settings_json(TODAY), "picked_today": True}
+    tuned.write_text(json.dumps(data))
+    assert run("exam", files, tuned) == 0
+    exam = load_results(tuned)["exam"]
+    assert exam["tuned_versus_today"] is None
+    assert [r["forecast"] for r in exam["report"]["result"]["rows"]] == ["naive", "model_today", "pinnacle", "average"]
+    assert "nothing to compare" in capsys.readouterr().out
+
+
+def test_missing_files_stop_the_run_and_are_listed(files, tmp_path, tuned, capsys):
+    folder = tmp_path / "some"
+    write_files(folder, [*LEARNING, *TUNING, *EXAM], teams=4)
+    (folder / "2324" / "I1.csv").unlink()
+    assert run("exam", folder, tuned) == 1
+    assert "2324/I1.csv" in capsys.readouterr().out
+    assert load_results(tuned)["exam_runs"] == []                 # nothing was scored, so nothing to record
+    assert run("check", folder, tuned) == 0
+    assert "Not imported: 2324/I1.csv" in capsys.readouterr().out
+
+
+def test_check_flags_a_season_with_many_gaps(tmp_path, capsys):
+    write_files(tmp_path, ["2223"], teams=4)
+    path = tmp_path / "2223" / "D1.csv"
+    header, *rows = path.read_text().strip().split("\n")
+    column = header.split(",").index("PC>2.5")
+    for i in range(2):
+        cells = rows[i].split(",")
+        cells[column] = ""
+        rows[i] = ",".join(cells)
+    path.write_text("\n".join([header, *rows]) + "\n")
+    results = tmp_path / "r.json"
+    assert run("check", tmp_path, results) == 0
+    out = capsys.readouterr().out
+    assert "2022/23 Bundesliga: over/under 8.3%" in out and "2022/23 Serie A:" not in out
+    assert "2 / 0 / 0" in out and not results.exists()
+
+
+# ---------------------------------------------------------------------------
+# The results file and the API
+# ---------------------------------------------------------------------------
+
+def test_a_damaged_file_is_reported_not_forgotten(files, tmp_path):
+    path = tmp_path / "r.json"
+    for text in ("{", "[]", '{"version": 99}', '{"version": 1}'):
+        path.write_text(text)
+        with pytest.raises(BacktestResultsError):
+            load_results(path)
+        assert run("tune", files, path) == 1 and path.read_text() == text
+
+
+def test_model_lab_route(client, tuned, tmp_path):
+    app.dependency_overrides[get_results_path] = lambda: tmp_path / "none.json"
+    assert client.get("/api/model-lab").json() == empty_results()
+    app.dependency_overrides[get_results_path] = lambda: tuned
+    assert client.get("/api/model-lab").json() == json.loads(tuned.read_text())
+    tuned.write_text("{")
+    response = client.get("/api/model-lab")
+    assert response.status_code == 422 and "damaged" in response.json()["detail"]
+
+
+def test_fake_leagues_have_the_shape_the_tests_rely_on():
+    league = fake_league(["1718", "1819"], teams=6)
+    assert len(league.matches) == 2 * 30
+    # One team per summer has never played before.
+    old, new = ({m.result.home for m in league.matches if m.season == s} for s in ("1718", "1819"))
+    assert len(new - old) == 1

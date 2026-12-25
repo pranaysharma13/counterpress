@@ -31,6 +31,9 @@
   - Per market (match result, over/under, Asian handicap, both teams to score): the best price among *your* bookmakers, Pinnacle's price, the fair price (Pinnacle with its margin removed) and the edge (price × fair probability − 1).
   - Your open legs on the match get the same edge at the odds you took. Each price shows when it last moved, and prices that haven't moved in over 24 hours are flagged.
   - "Use as hedge candidate" opens the Hedge optimizer pre-filled at that price.
+- **Model Lab**: how good the goals model has been on past seasons, from a backtest you run yourself.
+  - Its log loss and Brier score next to a naive guess and the bookmakers' closing odds, on the same matches, with 95% intervals.
+  - A calibration chart, a check of the in-play numbers at half-time, and the grid of settings that was tried.
 - **Calculator**: odds converter, bookmaker margin (vig) with fair probabilities, and a closed-form hedge calculator for one bet against its opposite (full, partial, or "guarantee at least").
 
 ## How it works
@@ -114,6 +117,28 @@ For example, with $\lambda = 1.6$, $\mu = 1.2$ and a share of 45%, a team leadin
 - Only odds fetched before kick-off are used, and none are fetched after it. If the kick-off is moved to a later time, a live score you entered is ignored.
 - The optimizer refuses a hedge that's already decided at the current score, because it would look like free money. Type the odds on offer now, not the pre-match ones.
 
+### Backtest: scoring the model honestly
+
+The backtest walks forward through past seasons. For each match date it fits the model on matches strictly before that date, predicts that date's matches, and moves on. The first-half share and the simple baselines follow the same rule. A team with no earlier matches is predicted as league average rather than skipped.
+
+**Two scores**, both better when lower: log loss, $-\ln$ of the probability given to what happened, and the Brier score, the squared error summed over all outcomes. Giving 50% / 30% / 20% and seeing the first outcome scores 0.6931 and 0.38.
+
+**Compared with** a naive guess (how often each result happened in the league so far) and closing odds with the margin removed. Closing odds know the line-ups and late news, so losing to them is expected. The *share of the gap closed* says how far the model gets from the naive guess (0%) to the market (100%).
+
+**How it's kept honest**
+- **Every season has one job.** 2017/18 and 2018/19 are only learned from. 2019/20 to 2021/22 choose the settings (`tune`). 2022/23 to 2024/25 are the exam. Newer seasons are reported apart. `tune` never opens a file after 2021/22.
+- **The exam is locked.** Its settings are written down before anything is scored. Running it again with different ones is refused unless you add `--different-settings`, and the page then says so. Every run is listed with its git commit, because the lock can't see code changes. Deleting the results file removes the lock too.
+- **The decision rule was fixed in advance.** Tuned settings count as better only if the whole 95% interval for the difference in log loss is below 0.
+- **Everyone is scored on the same matches.** Matches with missing or implausible odds are left out for every forecast, and counted by reason. Comparing settings needs no odds, so it uses every match.
+- **Intervals redraw whole weeks**, not single matches, because matches in the same week aren't independent.
+- **Pinnacle's closing odds are used up to 2024/25 only.** Football-Data.co.uk reports that Pinnacle's odds in their files have been out of date since July 2025. Newer seasons are compared with the market average.
+
+**Limits**
+- The backtest refits before every match date. The app is only as current as your last import and refit, so real use will be a little worse.
+- The app's prior SD and 20-match limit were informed by a trial fit on all the files, including the exam seasons. No predictions were scored then, but the exam isn't perfectly untouched.
+- The tuning seasons include matches played in empty stadiums.
+- It measures probabilities. It doesn't simulate betting profits.
+
 ## Tech stack
 
 - **Backend:** Python, FastAPI, Pydantic, SQLAlchemy 2.0 with SQLite, NumPy and SciPy
@@ -137,18 +162,22 @@ backend/
       in_play.py      score tables from the current score and minute
       probabilities.py  scenario probabilities, expected P/L, distribution
       team_names.py   suggests which league team a name means
+      scoring.py      log loss, Brier, calibration, bootstrap intervals
+      backtest.py     walk-forward predictions of past matches
+      backtest_report.py  compares the forecasts and returns totals
     data/          the OddsPapi client (the only code that talks to it) and its caching,
-                   the Football-Data file reader, fitted models, live scores, each match's source
-    api/           thin FastAPI routes (bet slip, exposure, optimizer, markets, probabilities, calculator)
+                   the Football-Data file readers, fitted models, live scores, each match's source,
+                   the backtest's results file and exam lock
+    api/           thin FastAPI routes (bet slip, exposure, optimizer, markets, probabilities, model lab, calculator)
     models.py      SQLAlchemy tables: matches, bets, legs (money in cents), OddsPapi cache,
                    fitted models, probability settings, live scores
-  scripts/         import_football_data.py, fit_models.py, and capture_oddspapi.py
+  scripts/         import_football_data.py, fit_models.py, backtest.py, and capture_oddspapi.py
                    (a one-off sample capture; its output is git-ignored)
   tests/           pytest + Hypothesis
 frontend/
   src/
-    pages/         Bet Slip, Exposure, Hedge, Markets, Calculator
-    components/    forms, bet cards, scenario tables, price tables, probability panel and chart
+    pages/         Bet Slip, Exposure, Hedge, Markets, Model Lab, Calculator
+    components/    forms, bet cards, scenario tables, price tables, probability panel, charts
 ```
 
 ## Running it locally
@@ -228,12 +257,24 @@ The goals model is fitted on historical results from [Football-Data.co.uk](https
    python -m scripts.fit_models
    ```
 
-Only dates, teams, and full-time and half-time goals are read; the odds columns are ignored. Football-Data has no Champions League files, so Champions League matches use prices from the Markets tab only.
+The app reads only dates, teams, and full-time and half-time goals. The odds columns are read by the backtest alone. Football-Data has no Champions League files, so Champions League matches use prices from the Markets tab only.
+
+### Backtest (optional)
+
+Needs the files above for 2017/18 to 2024/25, all five leagues; newer seasons are added if you have them. From `backend/`, in this order:
+
+```bash
+python -m scripts.backtest check   # counts gaps in the files; no predictions or scores
+python -m scripts.backtest tune    # tries 25 settings on 2019/20 to 2021/22
+python -m scripts.backtest exam    # scores the app's and the tuned settings on 2022/23 to 2024/25
+```
+
+`tune` and `exam` use most of your processor's cores and should take a few minutes at most. The results appear on the Model Lab tab. They hold totals only (no matches, odds or team ratings) and stay in `backend/data/backtest_results.json`, which is git-ignored. After importing newer results you can run `exam` again with the same settings to extend the newer seasons. The backtest never changes the app's own settings.
 
 ## Tests
 
 ```bash
-cd backend && pytest                       # about 450 tests, including property-based tests
+cd backend && pytest                       # about 510 tests, including property-based tests
 cd frontend && npx tsc -b && npm run lint  # type-check and lint
 ```
 
@@ -242,12 +283,12 @@ The testing approach is to **check clever code against a brute-force version of 
 - **Exposure grouping:** a Hypothesis test generates random bets (all markets, quarter lines, parlays, finished matches, custom events with differently spelled descriptions). It compares the grouped scenarios against a brute force that loops over every raw score with no grouping. Worst case, best case and the set of totals must match.
 - **Optimizer:** the LP is cross-checked against the closed-form hedge calculator. For one bet against its exact opposite, "Protect me" must equal the full hedge and "Guarantee at least" must equal `hedge_for_floor`, to the cent. A property test also checks that the LP's worst case is never beaten by a grid search over stakes in \$0.50 steps.
 - **Probabilities:** the goals model is fitted on simulated seasons with known strengths and must recover them, and its gradient is checked against finite differences. The market solver must recover the expected goals that generated its input. Scenario probabilities must sum to 1, and expected P/L must match a brute-force sum over raw scores, before kick-off and from a live score. No real results are used in any test.
+- **Backtest:** rewriting every result from a given day on must not change any prediction up to and including that day. On simulated leagues, the true probabilities must beat the model and the model must beat the naive guess. Bootstrap intervals are compared with redrawing the weeks one by one.
 - **No network in tests:** the OddsPapi client takes the function that performs HTTP requests as a parameter, so tests pass in a fake. That also lets them check that a fake API key never appears in any response or log line, even when an error message contains the full URL.
 - **No silent changes:** a golden-file test pins the exposure output to what it was before the optimizer refactor (the newer `probability` block is left out of the comparison).
 
 ## Roadmap
 
-- **Backtest:** how well the goals model's probabilities hold up on past seasons, compared with closing odds. This is also where its time decay gets tuned.
 - **Outcome predictor:** a machine-learning model for match outcomes, compared with the goals model.
 - **Hedge timing:** reinforcement learning to explore *when* to hedge during a match, not just how much.
 
