@@ -4,6 +4,7 @@ Synthetic league files, made-up odds, an injected clock, no network.
 """
 
 import itertools
+import time
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -294,6 +295,44 @@ def test_unknown_kickoff_goes_by_the_date(client, clock, models):
     assert by_id[today["id"]]["source"] == "model" and by_id[today["id"]]["kickoff_status"] == "unknown_today"
     assert "set it to Off" in by_id[today["id"]]["warnings"][0]
     assert by_id[tomorrow["id"]]["source"] == "model" and by_id[tomorrow["id"]]["warnings"] == []
+
+
+@pytest.fixture
+def arizona(monkeypatch):
+    """Pretend this computer is in Arizona (UTC-7 all year)."""
+    if not hasattr(time, "tzset"):
+        pytest.skip("Windows can't change the time zone of a running program")
+    monkeypatch.setenv("TZ", "America/Phoenix")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_unknown_kickoff_uses_the_local_date(client, arizona, clock, models):
+    clock.now = datetime(2026, 12, 14, 1, 0, tzinfo=timezone.utc)      # 6 pm on the 13th in Arizona
+    yesterday, today = (home_bet(client, day=d) for d in ("2026-12-12", "2026-12-13"))
+    for m in (yesterday, today):
+        settings(client, m["id"], source="model")
+    by_id = {m["match_id"]: m for m in exposure(client)["probability"]["matches"]}
+
+    assert by_id[today["id"]]["kickoff_status"] == "unknown_today" and by_id[today["id"]]["source"] == "model"
+    assert "set it to Off" in by_id[today["id"]]["warnings"][0]
+    assert by_id[yesterday["id"]]["kickoff_status"] == "started" and by_id[yesterday["id"]]["source"] is None
+    assert "has kicked off" in by_id[yesterday["id"]]["reason"]
+
+
+@pytest.mark.parametrize("start, expected", [
+    ("2026-12-14T00:59:00.000Z", "started"),
+    ("2026-12-14T01:01:00.000Z", "upcoming"),
+])
+def test_known_kickoff_ignores_the_local_date(client, arizona, clock, models, fake, start, expected):
+    clock.now = datetime(2026, 12, 14, 1, 0, tzinfo=timezone.utc)
+    fake.fixtures_response = [S.fixture("idTEST1", REDS, BLUES, start)]
+    m = home_bet(client, day="2026-12-13")
+    ok(client.get("/api/markets/fixtures", params={"match_id": m["id"]}))
+    link(client, m["id"])
+    assert the_match(client)["kickoff_status"] == expected
 
 
 def test_kickoff_comes_from_the_fixture_list_without_extra_requests(client, clock, models, fake):

@@ -158,6 +158,12 @@ class _Sources:
         return None
 
 
+def match_status(kickoff: datetime | None, match: Match, now: datetime) -> KickoffStatus:
+    # astimezone() with no argument converts to this computer's time zone. The backend runs on
+    # the user's own computer, so that's the calendar they entered the match date from.
+    return kickoff_status(kickoff, match.match_date, now, today=now.astimezone().date())
+
+
 def started_reason(status: KickoffStatus) -> str | None:
     return "has kicked off: these are pre-match probabilities only" if status == "started" else None
 
@@ -165,7 +171,7 @@ def started_reason(status: KickoffStatus) -> str | None:
 def match_probability(sources: _Sources, match: Match, mapping: MatchModel | None) -> MatchProbability:
     kickoff = market_data.kickoff_for(sources.db, match.oddspapi_fixture_id)
     choice: Choice = mapping.source if mapping else "auto"  # type: ignore[assignment]  (checked when saved)
-    out = MatchProbability(match, choice, kickoff, kickoff_status(kickoff, match.match_date, sources.now), mapping=mapping)
+    out = MatchProbability(match, choice, kickoff, match_status(kickoff, match, sources.now), mapping=mapping)
 
     # Before anything else: after kick-off no pre-match source is right, forced or not.
     out.reason = started_reason(out.status)
@@ -220,7 +226,7 @@ def event_estimates(db: Session, events: Sequence[CustomEvent], now: datetime) -
         match = db.get(Match, e.match_id)
         assert match is not None
         kickoff = market_data.kickoff_for(db, match.oddspapi_fixture_id)
-        started = kickoff_status(kickoff, match.match_date, now) == "started"
+        started = match_status(kickoff, match, now) == "started"
         out.append(EventEstimate(
             event=e,
             probability=saved.get(e.key, DEFAULT_EVENT_PROBABILITY),

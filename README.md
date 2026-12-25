@@ -90,7 +90,7 @@ Both sources end in the same thing: a table with the probability of every score 
 
 A scenario's probability is the sum of its scores' probabilities in each match, multiplied across matches and custom events. **That treats them as independent**, which is a simplification, above all for an event in one of the same matches ("Smith to score" is likelier when their team scores three). Expected P/L is each scenario's P/L times its probability, added up.
 
-Both sources describe a match *before* kick-off, so a match that has started has no probabilities. The kick-off time comes from the linked OddsPapi fixture. Without one, a match dated before today (in UTC) counts as started, and a match dated today is allowed with a warning.
+Both sources describe a match *before* kick-off, so a match that has started has no probabilities. The kick-off time comes from the linked OddsPapi fixture. Without one, a match dated before today (your computer's date) counts as started, and a match dated today is allowed with a warning.
 
 ## Tech stack
 

@@ -118,11 +118,18 @@ def test_small_and_empty_charts():
     (None, date(2026, 12, 14), "upcoming"),
 ])
 def test_kickoff_status(kickoff, day, expected):
-    assert kickoff_status(kickoff, day, NOW) == expected
+    assert kickoff_status(kickoff, day, NOW, today=date(2026, 12, 13)) == expected
 
 
-def test_kickoff_is_compared_in_utc():
-    # 23:30 on the 12th in New York is already 04:30 on the 13th in UTC.
-    new_york = datetime(2026, 12, 12, 23, 30, tzinfo=timezone(timedelta(hours=-5)))
-    assert kickoff_status(datetime(2026, 12, 13, 4, 0, tzinfo=timezone.utc), date(2026, 12, 12), new_york) == "started"
-    assert kickoff_status(None, date(2026, 12, 13), new_york) == "unknown_today"
+@pytest.mark.parametrize("kickoff, day, expected", [
+    # Only a date: compared with the local date, although UTC is already on the 14th.
+    (None, date(2026, 12, 12), "started"),
+    (None, date(2026, 12, 13), "unknown_today"),
+    (None, date(2026, 12, 14), "upcoming"),
+    # An exact time: the local date plays no part.
+    (datetime(2026, 12, 14, 0, 59, tzinfo=timezone.utc), date(2026, 12, 13), "started"),
+    (datetime(2026, 12, 14, 1, 1, tzinfo=timezone.utc), date(2026, 12, 13), "upcoming"),
+])
+def test_kickoff_status_at_6pm_in_arizona(kickoff, day, expected):
+    six_pm = datetime(2026, 12, 14, 1, 0, tzinfo=timezone.utc)      # 01:00 UTC the next day
+    assert kickoff_status(kickoff, day, six_pm, today=date(2026, 12, 13)) == expected

@@ -21,7 +21,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from typing import Literal
 
 import numpy as np
@@ -34,18 +34,19 @@ MAX_BARS = 20
 KickoffStatus = Literal["upcoming", "started", "unknown_today"]
 
 
-def kickoff_status(kickoff: datetime | None, match_date: date, now: datetime) -> KickoffStatus:
-    """Has the match started? Everything is compared in UTC.
+def kickoff_status(kickoff: datetime | None, match_date: date, now: datetime, today: date) -> KickoffStatus:
+    """Has the match started?
 
-    Without a kick-off time we only have the date: an earlier day has certainly started, and
-    today might have, which only the user can tell.
+    An exact kick-off time is a moment, the same everywhere, so it's compared with `now` (UTC).
+    Without one we only have the date the user typed. They typed it from their own calendar, so
+    it's compared with `today`, the user's LOCAL date: in Arizona, UTC is already on tomorrow's
+    date from 5 pm. An earlier day has started; today might have, which only the user can tell.
     """
-    now = now.astimezone(timezone.utc)
     if kickoff is not None:
         return "started" if now >= kickoff else "upcoming"
-    if match_date < now.date():
+    if match_date < today:
         return "started"
-    return "unknown_today" if match_date == now.date() else "upcoming"
+    return "unknown_today" if match_date == today else "upcoming"
 
 
 def scenario_probabilities(
