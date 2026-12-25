@@ -276,7 +276,7 @@ def test_after_kickoff_there_is_no_source_even_with_an_override(client, clock, m
     assert p["matches"][0]["kickoff_status"] == "started" and p["matches"][0]["source"] is None
     assert p["available"] is False and p["expected"] is None and p["distribution"] == []
     assert p["missing"] == [{"match_id": m["id"], "label": "Reds vs Blues",
-                             "reason": "has kicked off: these are pre-match probabilities only"}]
+                             "reason": "has kicked off: enter the current score and minute"}]
     assert (data["worst_case"], data["best_case"], len(data["scenarios"])) == (-10, 15, 2)
 
     hedge = optimize(client, mode="protect", budget=20, candidates=[candidate(m["id"], odds="3.0")])
@@ -293,7 +293,7 @@ def test_unknown_kickoff_goes_by_the_date(client, clock, models):
     assert by_id[yesterday["id"]]["source"] is None
     assert "has kicked off" in by_id[yesterday["id"]]["reason"]
     assert by_id[today["id"]]["source"] == "model" and by_id[today["id"]]["kickoff_status"] == "unknown_today"
-    assert "set it to Off" in by_id[today["id"]]["warnings"][0]
+    assert "enter the live score" in by_id[today["id"]]["warnings"][0]
     assert by_id[tomorrow["id"]]["source"] == "model" and by_id[tomorrow["id"]]["warnings"] == []
 
 
@@ -317,7 +317,7 @@ def test_unknown_kickoff_uses_the_local_date(client, arizona, clock, models):
     by_id = {m["match_id"]: m for m in exposure(client)["probability"]["matches"]}
 
     assert by_id[today["id"]]["kickoff_status"] == "unknown_today" and by_id[today["id"]]["source"] == "model"
-    assert "set it to Off" in by_id[today["id"]]["warnings"][0]
+    assert "enter the live score" in by_id[today["id"]]["warnings"][0]
     assert by_id[yesterday["id"]]["kickoff_status"] == "started" and by_id[yesterday["id"]]["source"] is None
     assert "has kicked off" in by_id[yesterday["id"]]["reason"]
 
@@ -348,7 +348,7 @@ def test_kickoff_comes_from_the_fixture_list_without_extra_requests(client, cloc
 
 
 def test_a_moved_kickoff_is_updated_by_the_next_odds_fetch(client, clock, models, fake):
-    fake.fixtures_response = [S.fixture("idTEST1", REDS, BLUES, "2026-12-13T11:30:00.000Z")]
+    fake.fixtures_response = [S.fixture("idTEST1", REDS, BLUES, "2026-12-13T12:30:00.000Z")]
     m = home_bet(client)
     ok(client.get("/api/markets/fixtures", params={"match_id": m["id"]}))
     fetch_odds(client, m["id"])                                       # says 14 Dec 15:00

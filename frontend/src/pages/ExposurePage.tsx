@@ -3,8 +3,11 @@ import { Link } from 'react-router'
 import type { Exposure, ExposureProbability } from '../api'
 import ScenarioTable from '../components/exposure/ScenarioTable'
 import DistributionChart from '../components/probability/DistributionChart'
+import LiveScores from '../components/probability/LiveScores'
+import { stage } from '../components/probability/liveText'
 import ProbabilityPanel from '../components/probability/ProbabilityPanel'
 import { chance, money, signedMoney } from '../format'
+import { useRefreshWhenDue } from '../useRefreshWhenDue'
 import { useResource } from '../useResource'
 
 /** e.g. plural(1, 'match', 'matches') -> "1 match", plural(2, ...) -> "2 matches" */
@@ -18,6 +21,8 @@ export default function ExposurePage() {
   const { data, error, reload } = useResource<Exposure>(
     lossOver === null ? '/api/exposure' : `/api/exposure?loss_over=${lossOver}`,
   )
+
+  useRefreshWhenDue(data?.probability ?? null, reload)
 
   // Includes the "too many scenarios" message, which the backend sends as a 422.
   if (error) return <p className="error banner">{error}</p>
@@ -61,12 +66,14 @@ export default function ExposurePage() {
         </div>
       </dl>
 
+      {data.probability && <LiveScores block={data.probability} />}
+
       {data.probability && <ProbabilityTiles p={data.probability} onLossOver={setLossOver} />}
 
       {data.probability && data.probability.available && data.probability.expected !== null && (
         <section className="card wide exposure-card distribution-card">
           <h2>How likely is each result?</h2>
-          <p className="hint">Total P/L of all your open bets, from pre-match probabilities.</p>
+          <p className="hint">Total P/L of all your open bets, from {stage(data.probability.in_play)} probabilities.</p>
           <DistributionChart bars={data.probability.distribution} expected={data.probability.expected} />
         </section>
       )}
@@ -93,7 +100,7 @@ export default function ExposurePage() {
 function tailNote(p: ExposureProbability | null): string {
   if (!p?.available || p.matches.length === 0) return ''
   const most = Math.max(...p.matches.map((m) => m.tail_mass ?? 0))
-  return ` (${chance(most)} of the pre-match probability at most, shared out over the other scores)`
+  return ` (${chance(most)} of the ${stage(p.in_play)} probability at most, shared out over the other scores)`
 }
 
 function ProbabilityTiles({ p, onLossOver }: { p: ExposureProbability; onLossOver: (x: number) => void }) {
@@ -101,12 +108,12 @@ function ProbabilityTiles({ p, onLossOver }: { p: ExposureProbability; onLossOve
   return (
     <dl className="tiles three">
       <div className="tile">
-        <dt>Expected P/L (pre-match)</dt>
+        <dt>Expected P/L ({stage(p.in_play)})</dt>
         <dd className={p.expected < 0 ? 'negative' : p.expected > 0 ? 'positive' : ''}>{signedMoney(p.expected)}</dd>
         <dd className="tile-sub">the average over many tries, not a prediction</dd>
       </div>
       <div className="tile">
-        <dt>Chance of finishing up (pre-match)</dt>
+        <dt>Chance of finishing up ({stage(p.in_play)})</dt>
         <dd>{chance(p.chance_up)}</dd>
         <dd className="tile-sub">total P/L above $0</dd>
       </div>
@@ -116,7 +123,7 @@ function ProbabilityTiles({ p, onLossOver }: { p: ExposureProbability; onLossOve
           <LossInput key={p.loss_threshold} value={p.loss_threshold} onCommit={onLossOver} />
         </dt>
         <dd>{chance(p.chance_lose_more)}</dd>
-        <dd className="tile-sub">pre-match</dd>
+        <dd className="tile-sub">{stage(p.in_play)}</dd>
       </div>
     </dl>
   )

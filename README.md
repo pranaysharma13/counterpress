@@ -12,16 +12,20 @@
 - **Exposure**: for all open bets, the total P/L in every distinct scenario, worst first.
   - Shows worst and best case, open stake and the number of scenarios.
   - Each row expands to show each bet's profit and the example scores behind it.
-  - With pre-match probabilities: the chance of each scenario, expected P/L, the chance of finishing up, the chance of losing more than an amount you pick, and a chart of how likely each total is.
+  - With probabilities (pre-match or in-play): the chance of each scenario, expected P/L, the chance of finishing up, the chance of losing more than an amount you pick, and a chart of how likely each total is.
 - **Hedge optimizer**: list the bets you could place now ("candidates") with their current odds, and pick a goal:
   - **Protect me**: make the worst case as good as possible within a budget.
   - **Guarantee at least $F**: the cheapest hedge that guarantees $F whatever happens. If that's impossible, it tells you the best worst case you can reach.
 
-  You get a recommended stake per candidate, before/after numbers for every scenario, what the hedge costs on average (with pre-match probabilities), and a button that records a hedge on the Bet Slip.
-- **Pre-match probabilities**: where each match's score probabilities come from is always shown, and you can change it.
+  You get a recommended stake per candidate, before/after numbers for every scenario, what the hedge costs on average (with probabilities), and a button that records a hedge on the Bet Slip.
+- **Probabilities**: where each match's score probabilities come from is always shown, and you can change it.
   - *Market*: worked back from Pinnacle's odds, if you've fetched them on the Markets tab. Otherwise *Model*: a Dixon-Coles goals model fitted on past results, once you've matched your team names to the league's.
   - Custom events use your own estimate, 50% until you change it.
-  - If any match has no source, or has already kicked off, the page names it and hides every probability number.
+  - If any match has no source, the page names it and hides every probability number.
+- **In-play**: once a match has kicked off, enter the current score and minute on the Exposure or Hedge page.
+  - Final scores below the current one are left out everywhere: worst and best case, the scenario table and the hedge optimizer.
+  - The probabilities become the chances from here: the goals still to come, given the time left.
+  - An entry gets old quickly, so the page warns after 3 minutes and hides the probabilities after 10 (after 5 for an entry from the 75th minute on; 15 and 20 at half-time). It updates itself when that happens.
 - **Markets** (optional, needs a free OddsPapi key): today's pre-match prices for a match you've bet on.
   - Link your match to an OddsPapi fixture, pick the bookmakers you can bet at, then fetch odds on click.
   - Per market (match result, over/under, Asian handicap, both teams to score): the best price among *your* bookmakers, Pinnacle's price, the fair price (Pinnacle with its margin removed) and the edge (price × fair probability − 1).
@@ -90,7 +94,25 @@ Both sources end in the same thing: a table with the probability of every score 
 
 A scenario's probability is the sum of its scores' probabilities in each match, multiplied across matches and custom events. **That treats them as independent**, which is a simplification, above all for an event in one of the same matches ("Smith to score" is likelier when their team scores three). Expected P/L is each scenario's P/L times its probability, added up.
 
-Both sources describe a match *before* kick-off, so a match that has started has no probabilities. The kick-off time comes from the linked OddsPapi fixture. Without one, a match dated before today (your computer's date) counts as started, and a match dated today is allowed with a warning.
+Both sources describe a match *before* kick-off, so a match that has started needs a live score (below). The kick-off time comes from the linked OddsPapi fixture. Without one, a match dated before today (your computer's date) counts as started, and a match dated today is allowed with a warning.
+
+### In-play: the goals still to come
+
+For a match under way, the pre-match $\lambda$ and $\mu$ are scaled by $s$, the share of a match's goals that usually comes after this point, and the current score is added:
+
+$$\text{final home goals} = \text{now} + \text{Poisson}(\lambda s), \qquad \text{final away goals} = \text{now} + \text{Poisson}(\mu s)$$
+
+Goals are spread evenly within each half, with the first half counted as 45 + 3 minutes and the second as 45 plus the added time you expect. The second half gets more goals than the first: the first half's share is measured per league from the half-time scores when the model is fitted, with 45% as the fallback. That's also why you enter the half as well as the minute: 45+2 and the 47th minute are different moments. $\rho$ is 0 here, because it corrects whole matches counted from 0-0.
+
+For example, with $\lambda = 1.6$, $\mu = 1.2$ and a share of 45%, a team leading 1-0 at home after 60 minutes has $s = 0.385$ and wins 77.3% of the time.
+
+**Limits**
+- It knows the score and the clock, nothing else. After a red card, set the match to Off.
+- It may slightly overrate a team that's ahead.
+- It covers 90 minutes plus added time, not extra time.
+- The minute doesn't tick on by itself, because a goal may have gone in since you entered it.
+- Only odds fetched before kick-off are used, and none are fetched after it. If the kick-off is moved to a later time, a live score you entered is ignored.
+- The optimizer refuses a hedge that's already decided at the current score, because it would look like free money. Type the odds on offer now, not the pre-match ones.
 
 ## Tech stack
 
@@ -112,13 +134,14 @@ backend/
       markets.py      parses OddsPapi odds: best price, fair price, edge
       goals_model.py  Dixon-Coles fit and score tables
       implied_goals.py  expected goals from Pinnacle's prices
+      in_play.py      score tables from the current score and minute
       probabilities.py  scenario probabilities, expected P/L, distribution
       team_names.py   suggests which league team a name means
     data/          the OddsPapi client (the only code that talks to it) and its caching,
-                   the Football-Data file reader, fitted models, each match's source
+                   the Football-Data file reader, fitted models, live scores, each match's source
     api/           thin FastAPI routes (bet slip, exposure, optimizer, markets, probabilities, calculator)
     models.py      SQLAlchemy tables: matches, bets, legs (money in cents), OddsPapi cache,
-                   fitted models, probability settings
+                   fitted models, probability settings, live scores
   scripts/         import_football_data.py, fit_models.py, and capture_oddspapi.py
                    (a one-off sample capture; its output is git-ignored)
   tests/           pytest + Hypothesis
@@ -205,12 +228,12 @@ The goals model is fitted on historical results from [Football-Data.co.uk](https
    python -m scripts.fit_models
    ```
 
-Only dates, teams and full-time goals are read; the odds columns are ignored. Football-Data has no Champions League files, so Champions League matches use prices from the Markets tab only.
+Only dates, teams, and full-time and half-time goals are read; the odds columns are ignored. Football-Data has no Champions League files, so Champions League matches use prices from the Markets tab only.
 
 ## Tests
 
 ```bash
-cd backend && pytest                       # about 380 tests, including property-based tests
+cd backend && pytest                       # about 450 tests, including property-based tests
 cd frontend && npx tsc -b && npm run lint  # type-check and lint
 ```
 
@@ -218,14 +241,13 @@ The testing approach is to **check clever code against a brute-force version of 
 
 - **Exposure grouping:** a Hypothesis test generates random bets (all markets, quarter lines, parlays, finished matches, custom events with differently spelled descriptions). It compares the grouped scenarios against a brute force that loops over every raw score with no grouping. Worst case, best case and the set of totals must match.
 - **Optimizer:** the LP is cross-checked against the closed-form hedge calculator. For one bet against its exact opposite, "Protect me" must equal the full hedge and "Guarantee at least" must equal `hedge_for_floor`, to the cent. A property test also checks that the LP's worst case is never beaten by a grid search over stakes in \$0.50 steps.
-- **Probabilities:** the goals model is fitted on simulated seasons with known strengths and must recover them, and its gradient is checked against finite differences. The market solver must recover the expected goals that generated its input. Scenario probabilities must sum to 1, and expected P/L must match a brute-force sum over raw scores. No real results are used in any test.
+- **Probabilities:** the goals model is fitted on simulated seasons with known strengths and must recover them, and its gradient is checked against finite differences. The market solver must recover the expected goals that generated its input. Scenario probabilities must sum to 1, and expected P/L must match a brute-force sum over raw scores, before kick-off and from a live score. No real results are used in any test.
 - **No network in tests:** the OddsPapi client takes the function that performs HTTP requests as a parameter, so tests pass in a fake. That also lets them check that a fake API key never appears in any response or log line, even when an error message contains the full URL.
 - **No silent changes:** a golden-file test pins the exposure output to what it was before the optimizer refactor (the newer `probability` block is left out of the comparison).
 
 ## Roadmap
 
 - **Backtest:** how well the goals model's probabilities hold up on past seasons, compared with closing odds. This is also where its time decay gets tuned.
-- **In-play probabilities:** from the current score and minute, for matches that have started.
 - **Outcome predictor:** a machine-learning model for match outcomes, compared with the goals model.
 - **Hedge timing:** reinforcement learning to explore *when* to hedge during a match, not just how much.
 

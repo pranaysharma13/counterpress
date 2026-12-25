@@ -32,6 +32,5 @@ export function describeSource(m: MatchProbability, leagueName: (code: string) =
 
 /** One line per match without a source, e.g. "Reds vs Blues has kicked off: ..." */
 export function missingLines(block: ProbabilityBlock): string[] {
-  const started = new Set(block.matches.filter((m) => m.kickoff_status === 'started').map((m) => m.match_id))
-  return block.missing.map((m) => (started.has(m.match_id) ? `${m.label} ${m.reason}.` : `${m.label}: ${m.reason}.`))
+  return block.missing.map((m) => (m.reason.startsWith('has ') ? `${m.label} ${m.reason}.` : `${m.label}: ${m.reason}.`))
 }

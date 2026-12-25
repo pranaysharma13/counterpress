@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.api.common import LegIn, clean_text, leg_outcome, leg_spec, parse_leg
 from app.core import portfolio, settlement
 from app.core.hedge import round_money
+from app.data import live_scores, market_data
 from app.db import get_db
 from app.models import Bet, Leg, Match
 
@@ -48,6 +49,8 @@ class MatchOut(BaseModel):
     away_goals: int | None
     leg_count: int
     oddspapi_fixture_id: str | None  # linked on the Markets tab
+    kickoff: datetime | None         # the linked fixture's, if known
+    has_live_score: bool             # one was entered (it only counts once a known kick-off has passed)
 
 
 class ScoreIn(BaseModel):
@@ -113,7 +116,7 @@ def _to_cents(amount: float) -> int:
     return int((Decimal(str(amount)) * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
-def _match_out(m: Match, leg_count: int) -> MatchOut:
+def _match_out(db: Session, m: Match, leg_count: int) -> MatchOut:
     return MatchOut(
         id=m.id,
         home_team=m.home_team,
@@ -124,6 +127,8 @@ def _match_out(m: Match, leg_count: int) -> MatchOut:
         away_goals=m.away_goals,
         leg_count=leg_count,
         oddspapi_fixture_id=m.oddspapi_fixture_id,
+        kickoff=market_data.kickoff_for(db, m.oddspapi_fixture_id),
+        has_live_score=live_scores.stored_score(db, m.id) is not None,
     )
 
 
@@ -227,7 +232,7 @@ def _leg_count(db: Session, match_id: int) -> int:
 def list_matches(db: Session = Depends(get_db)) -> list[MatchOut]:
     counts = dict(db.execute(select(Leg.match_id, func.count(Leg.id)).group_by(Leg.match_id)).all())
     matches = db.scalars(select(Match).order_by(Match.match_date.desc(), Match.id.desc())).all()
-    return [_match_out(m, counts.get(m.id, 0)) for m in matches]
+    return [_match_out(db, m, counts.get(m.id, 0)) for m in matches]
 
 
 @router.post("/matches", response_model=MatchOut, status_code=201)
@@ -237,17 +242,20 @@ def create_match(body: MatchIn, db: Session = Depends(get_db)) -> MatchOut:
     match = Match(home_team=body.home_team, away_team=body.away_team, match_date=body.match_date)
     db.add(match)
     db.commit()
-    return _match_out(match, 0)
+    return _match_out(db, match, 0)
 
 
 @router.put("/matches/{match_id}/score", response_model=MatchOut)
 def set_score(match_id: int, body: ScoreIn, db: Session = Depends(get_db)) -> MatchOut:
-    """Setting the final score settles every score-based leg on this match automatically."""
+    """Setting the final score settles every score-based leg on this match automatically.
+    It also removes the live score: the match is over."""
     match = _get_match(db, match_id)
     match.home_goals = body.home_goals
     match.away_goals = body.away_goals
+    if body.home_goals is not None:
+        live_scores.clear(db, match_id)
     db.commit()
-    return _match_out(match, _leg_count(db, match_id))
+    return _match_out(db, match, _leg_count(db, match_id))
 
 
 @router.delete("/matches/{match_id}", status_code=204)

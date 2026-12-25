@@ -54,6 +54,8 @@ export interface Match {
   away_goals: number | null
   leg_count: number
   oddspapi_fixture_id: string | null // linked on the Markets tab
+  kickoff: string | null // the linked fixture's, if known
+  has_live_score: boolean // one was entered; it only counts once a known kick-off has passed
 }
 
 export interface Leg {
@@ -166,7 +168,23 @@ export interface Exposure {
   probability: ExposureProbability | null // null when there are no open bets
 }
 
-// --- Score probabilities (all pre-match) -------------------------------------------------
+// --- Score probabilities ------------------------------------------------------------------
+
+export type LivePhase = 'first_half' | 'half_time' | 'second_half'
+
+export interface LiveScore {
+  home_goals: number
+  away_goals: number
+  phase: LivePhase
+  minute: number | null // on the clock: 45+2 -> 47; null at half-time
+  added_time: number
+  entered_at: string
+  seconds_old: number
+  freshness: 'fresh' | 'aging' | 'expired' // expired = too old for probabilities; the score still counts
+  hide_after_minutes: number
+  first_half_share: number
+  share_left: number // share of the match's goals usually still to come
+}
 
 export type SourceChoice = 'auto' | 'market' | 'model' | 'off'
 
@@ -181,7 +199,8 @@ export interface MatchProbability {
   warnings: string[]
   kickoff: string | null
   kickoff_status: 'upcoming' | 'started' | 'unknown_today'
-  expected_home_goals: number | null
+  live: LiveScore | null // the live score in use
+  expected_home_goals: number | null // whole match, as expected before kick-off
   expected_away_goals: number | null
   tail_mass: number | null // chance of more goals than the score table covers
   market: {
@@ -213,6 +232,8 @@ export interface ProbabilityBlock {
   matches: MatchProbability[]
   events: EventProbability[]
   scenario_probabilities: number[] | null // same order as the scenarios
+  in_play: boolean // at least one match uses a live score
+  refresh_in_seconds: number | null // ask again then: a score gets too old, or a match kicks off
 }
 
 /** One slice of the P/L axis. No slice crosses $0; low === high is breaking even exactly. */

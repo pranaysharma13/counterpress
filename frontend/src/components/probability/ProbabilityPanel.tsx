@@ -4,6 +4,8 @@ import type { EventProbability, GoalModels, MatchProbability, ProbabilityBlock, 
 import { useResource } from '../../useResource'
 import { shortDate } from '../markets/marketsText'
 import { CHOICE_LABELS, day, describeSource, missingLines } from './probabilityText'
+import LiveScoreForm from './LiveScoreForm'
+import { whenText } from './liveText'
 import TeamPicker from './TeamPicker'
 
 interface Props {
@@ -36,11 +38,12 @@ export default function ProbabilityPanel({ block, onChanged }: Props) {
 
   return (
     <section className="card wide probability-panel">
-      <h2>Pre-match probabilities</h2>
+      <h2>{block.in_play ? 'In-play probabilities' : 'Pre-match probabilities'}</h2>
       <p className="hint">
-        How likely each final score is, from Pinnacle&apos;s odds or from a goals model. Both describe a match before
-        kick-off, so they stop counting once it starts. Matches and custom events are treated as independent of each
-        other, which is a simplification, above all for an event on the same match.
+        How likely each final score is, from Pinnacle&apos;s pre-match odds or from a goals model. Once a match has
+        started, enter the score and minute: they&apos;re then used for the goals still to come. Matches and custom
+        events are treated as independent of each other, which is a simplification, above all for an event on the same
+        match.
       </p>
 
       {!block.available && (
@@ -50,6 +53,18 @@ export default function ProbabilityPanel({ block, onChanged }: Props) {
             {missingLines(block).map((line) => (
               <li key={line}>{line}</li>
             ))}
+          </ul>
+        </div>
+      )}
+
+      {block.matches.some((m) => m.kickoff_status === 'started') && (
+        <div className="note">
+          <strong>What a live score can&apos;t tell the model:</strong>
+          <ul>
+            <li>After a red card, set the match to Off.</li>
+            <li>It may slightly overrate a team that&apos;s ahead.</li>
+            <li>If VAR rules out a goal, correct the score. The final scores it removed come back.</li>
+            <li>It covers 90 minutes plus added time, not extra time.</li>
           </ul>
         </div>
       )}
@@ -90,8 +105,22 @@ interface MatchRowProps {
 
 function MatchRow({ m, models, leagueName, onChanged }: MatchRowProps) {
   const [editing, setEditing] = useState(false)
+  const [scoring, setScoring] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const started = m.kickoff_status === 'started'
+  // With a known kick-off still ahead there's no score to enter.
+  const canScore = m.kickoff === null || m.kickoff_status !== 'upcoming'
+
+  async function clearScore() {
+    setError(null)
+    try {
+      await apiCall('DELETE', `/api/matches/${m.match_id}/live-score`)
+      setScoring(false)
+      onChanged()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
 
   async function save(source: SourceChoice, league: string | null, home: string | null, away: string | null) {
     setError(null)
@@ -116,7 +145,7 @@ function MatchRow({ m, models, leagueName, onChanged }: MatchRowProps) {
           <strong>{m.label}</strong>
           <span className="muted">
             {/* The note above already gives the full reason. */}
-            {m.source ? describeSource(m, leagueName) : started ? 'Kicked off: no pre-match source' : 'No source'}
+            {m.source ? describeSource(m, leagueName) : started && !m.live ? 'Kicked off: no live score yet' : 'No source'}
           </span>
           <span className="muted">
             {m.kickoff ? `Kick-off ${shortDate(m.kickoff)}` : 'Kick-off time unknown (link the match on the Markets tab)'}
@@ -126,14 +155,35 @@ function MatchRow({ m, models, leagueName, onChanged }: MatchRowProps) {
               Model teams: {m.model_home_team} v {m.model_away_team} ({leagueName(m.league)})
             </span>
           )}
+          {m.live && (
+            <span>
+              Live: {m.home_team} {m.live.home_goals}-{m.live.away_goals} {m.away_team} {whenText(m.live)}
+            </span>
+          )}
         </div>
         {m.expected_home_goals !== null && m.expected_away_goals !== null && (
           <div className="probability-goals">
-            <span className="muted">Expected goals</span>
+            <span className="muted">{m.live ? 'Goals still to come' : 'Expected goals'}</span>
             <strong>
-              {m.expected_home_goals.toFixed(2)} – {m.expected_away_goals.toFixed(2)}
+              {(m.expected_home_goals * (m.live?.share_left ?? 1)).toFixed(2)} –{' '}
+              {(m.expected_away_goals * (m.live?.share_left ?? 1)).toFixed(2)}
             </strong>
+            {m.live && (
+              <span className="muted">
+                {m.expected_home_goals.toFixed(2)} – {m.expected_away_goals.toFixed(2)} at kick-off
+              </span>
+            )}
           </div>
+        )}
+        {canScore && (
+          <button type="button" className="secondary" onClick={() => setScoring((v) => !v)} aria-expanded={scoring}>
+            {m.live ? 'Update score' : 'Enter live score'}
+          </button>
+        )}
+        {m.live && (
+          <button type="button" className="link danger" onClick={clearScore} aria-label={`Clear the live score of ${m.label}`}>
+            Clear
+          </button>
         )}
         <select
           aria-label={`Probability source for ${m.label}`}
@@ -155,6 +205,16 @@ function MatchRow({ m, models, leagueName, onChanged }: MatchRowProps) {
           <span aria-hidden="true">⚠</span> {w}
         </p>
       ))}
+      {scoring && canScore && (
+        <LiveScoreForm
+          m={m}
+          onSaved={() => {
+            setScoring(false)
+            onChanged()
+          }}
+          onCancel={() => setScoring(false)}
+        />
+      )}
       {editing && models && (
         <TeamPicker
           m={m}
