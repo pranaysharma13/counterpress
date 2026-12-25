@@ -5,11 +5,13 @@ import type {
   BacktestReport,
   CalibrationOutcome,
   CalibrationSeries,
+  ExamResults,
   Forecast,
   GoalsCheck,
   Interval,
   ModelSettings,
   Scoreboard,
+  SettingsComparison,
   TunedVersusToday,
   TuningResults,
 } from '../../api'
@@ -132,14 +134,18 @@ export function confidenceSentence(report: BacktestReport): string {
   )
 }
 
-export function verdictSentence(t: TunedVersusToday | null, isExam: boolean): string {
+export const VERDICTS: Record<SettingsComparison['verdict'], string> = {
+  better: 'clearly better',
+  worse: 'clearly worse',
+  no_clear_difference: 'no clear difference',
+}
+
+/** `decision` is null for the newer seasons: they are shown, but only the exam decides. */
+export function decisionSentence(t: TunedVersusToday | null, decision: ExamResults['decision']): string {
   if (!t) return 'Tuning picked the app’s current settings, so there is nothing to compare.'
-  const where = isExam ? 'on the exam' : 'on these newer seasons'
-  return {
-    better: `The tuned settings predict better than the app’s ${where}: the whole 95% interval is below 0.`,
-    worse: `The tuned settings predict worse than the app’s ${where}: the whole 95% interval is above 0.`,
-    no_clear_difference: `No clear difference ${where}: the 95% interval isn’t entirely on one side of 0.`,
-  }[t.verdict]
+  const found = `Tuned settings on match results: ${VERDICTS[t.result.verdict]}. On over/under 2.5: ${VERDICTS[t.over_under.verdict]}.`
+  if (decision === null) return `${found} These newer seasons don’t decide anything; only the exam does.`
+  return `${decision === 'switch' ? 'Switch to the tuned settings.' : 'Keep the app’s settings.'} ${found}`
 }
 
 export function tuningSentence(t: TuningResults): string {

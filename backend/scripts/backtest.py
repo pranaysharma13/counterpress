@@ -48,8 +48,10 @@ from app.core.backtest import (
 from app.core.backtest_report import (
     MODEL_TODAY,
     MODEL_TUNED,
+    SWITCH_RULE,
     Pool,
     check_season,
+    decide,
     join_runs,
     pick_settings,
     report,
@@ -200,15 +202,31 @@ def exam(data_dir: Path, results_path: Path, workers: int, force: bool = False) 
         own = pool.select(np.array([m.season in seasons for m in pool.matches]))
         return {"tuned_versus_today": tuned_versus_today(own), "report": report(own, seasons)}
 
-    outcome = {"today": settings_json(TODAY), "tuned": settings_json(tuned), **part(EXAM),
+    on_exam = part(EXAM)
+    comparison = on_exam["tuned_versus_today"]
+    # Decided on the exam alone. The newer seasons get the same comparison but no say in it.
+    decision = None if comparison is None else decide(comparison)
+    outcome = {"today": settings_json(TODAY), "tuned": settings_json(tuned), **on_exam, "decision": decision,
                "extra": part(extra) if extra else None}
     save_results(finish_exam_run(results, outcome, _now()), results_path)
 
-    comparison = outcome["tuned_versus_today"]
-    print("\nTuned settings against the app's: "
-          + ("the same settings, so nothing to compare." if comparison is None else
-             {"better": "better.", "worse": "worse.", "no_clear_difference": "no clear difference."}[comparison["verdict"]]))
+    # Only now that everything is saved: a score seen halfway could tempt you to stop the run.
+    print()
+    if comparison is None:
+        print("The tuned settings are the app's settings, so there is nothing to compare.")
+    else:
+        print_comparison(comparison, str(decision))
     print("The results are on the Model Lab tab.")
+
+
+def print_comparison(comparison: Mapping[str, Any], decision: str) -> None:
+    print(f"Tuned settings against the app's, on all {comparison['count']:,} exam matches (log loss, lower is better):")
+    for market, name in (("result", "Match result"), ("over_under", "Over/under 2.5")):
+        c = comparison[market]
+        print(f"  {name:<15} app {c['today_log_loss']:.4f}   tuned {c['tuned_log_loss']:.4f}   "
+              f"tuned - app {interval_text(scoring.Interval(**c['log_loss']), '+.4f')}   {c['verdict'].replace('_', ' ')}")
+    print("Conclusion: " + ("SWITCH to the tuned settings." if decision == "switch" else "KEEP the app's settings."))
+    print("The rule: switch only if match results are clearly better and over/under 2.5 isn't clearly worse.")
 
 
 def check(data_dir: Path) -> None:
@@ -260,6 +278,7 @@ def locked_settings(tuned: Settings) -> dict[str, Any]:
             "max_half_time_lead": MAX_HALF_TIME_LEAD,
             "sources": {s: list(sources_for(s)) for s in (*EXAM, FIRST_EXTRA)},
             "bootstrap": [scoring.RESAMPLES, scoring.SEED],
+            "switch_rule": SWITCH_RULE,
         },
     }
 
@@ -277,6 +296,13 @@ def code_version() -> dict[str, Any]:
                 "uncommitted_changes": bool(git("status", "--porcelain", "--", "app", "scripts"))}
     except (OSError, subprocess.CalledProcessError):    # no git, or a copy without its history
         return {"commit": None, "uncommitted_changes": None}
+
+
+def interval_text(i: scoring.Interval, number: str) -> str:
+    """"0.93 (0.88 to 0.98)", or only the value where there is no interval."""
+    if i.value is None:
+        return "-"
+    return f"{i.value:{number}}" + ("" if i.low is None else f" ({i.low:{number}} to {i.high:{number}})")
 
 
 def season_name(code: str) -> str:

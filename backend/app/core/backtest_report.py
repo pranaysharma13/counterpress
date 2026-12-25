@@ -346,9 +346,20 @@ def pick_settings(matches: Sequence[BacktestMatch], runs: Mapping[Settings, Mode
     }
 
 
+# WHEN TO SWITCH TO THE TUNED SETTINGS, decided before any exam was run. `decide` reads this, and
+# the exam's lock saves it, so a changed rule is refused after an exam run like any other change.
+# Over/under is only a safety check: the settings are chosen on match results, and they shouldn't
+# be allowed to win there by getting the number of goals wrong.
+SWITCH_RULE: dict[str, Any] = {
+    "score": "log_loss",
+    "must_be_better": ["result"],
+    "must_not_be_worse": ["over_under"],
+}
+
+
 def verdict(difference: Interval) -> str:
-    """The rule, fixed before anyone saw a result: only an interval entirely on one side of 0
-    counts. Lower is better, so that means entirely below 0 for the tuned settings."""
+    """Only an interval entirely on one side of 0 counts. Lower is better, so "better" means
+    entirely below 0. No interval (too few weeks) means no clear difference."""
     if difference.high is not None and difference.high < 0:
         return "better"
     if difference.low is not None and difference.low > 0:
@@ -357,18 +368,36 @@ def verdict(difference: Interval) -> str:
 
 
 def tuned_versus_today(pool: Pool) -> dict[str, Any] | None:
-    """On every match: this needs no odds. None if tuning picked today's settings."""
+    """Match results and over/under 2.5, both on every match: this needs no odds. None if tuning
+    picked today's settings."""
     if MODEL_TUNED not in pool.models:
         return None
-    outcomes, bootstrap = pool.outcomes, pool.bootstrap()
-    today, tuned = (pool.models[name].table[:, :3] for name in (MODEL_TODAY, MODEL_TUNED))
-    today_loss, tuned_loss = log_losses(today, outcomes), log_losses(tuned, outcomes)
-    difference = bootstrap.mean(tuned_loss - today_loss)
+    bootstrap = pool.bootstrap()
+
+    def compare(today: np.ndarray, tuned: np.ndarray, outcomes: np.ndarray) -> dict[str, Any]:
+        today_loss, tuned_loss = log_losses(today, outcomes), log_losses(tuned, outcomes)
+        difference = bootstrap.mean(tuned_loss - today_loss)
+        return {
+            "today_log_loss": float(today_loss.mean()),
+            "tuned_log_loss": float(tuned_loss.mean()),
+            "log_loss": asdict(difference),
+            "brier": asdict(bootstrap.mean(brier_scores(tuned, outcomes) - brier_scores(today, outcomes))),
+            "verdict": verdict(difference),
+        }
+
+    today, tuned = (pool.models[name].table for name in (MODEL_TODAY, MODEL_TUNED))
     return {
-        "count": len(outcomes),
-        "today_log_loss": float(today_loss.mean()),
-        "tuned_log_loss": float(tuned_loss.mean()),
-        "log_loss": asdict(difference),
-        "brier": asdict(bootstrap.mean(brier_scores(tuned, outcomes) - brier_scores(today, outcomes))),
-        "verdict": verdict(difference),
+        "count": len(pool.matches),
+        "result": compare(today[:, :3], tuned[:, :3], pool.outcomes),
+        "over_under": compare(_two_way(today[:, 3]), _two_way(tuned[:, 3]), np.where(pool.over, 0, 1)),
     }
+
+
+def decide(comparison: Mapping[str, Any], rule: Mapping[str, Any] = SWITCH_RULE) -> str:
+    """"switch" or "keep". Only ever asked about the exam seasons."""
+    def says(market: str) -> str:
+        return verdict(Interval(**comparison[market][rule["score"]]))
+
+    better = all(says(market) == "better" for market in rule["must_be_better"])
+    worse = any(says(market) == "worse" for market in rule["must_not_be_worse"])
+    return "switch" if better and not worse else "keep"

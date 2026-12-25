@@ -33,6 +33,7 @@ from app.core.backtest_report import (
     MODEL_TUNED,
     Pool,
     check_season,
+    decide,
     pick_settings,
     report,
     tuned_versus_today,
@@ -330,6 +331,33 @@ def test_no_comparison_when_tuning_picked_todays_settings(pool):
 ])
 def test_verdict(low, high, expected):
     assert verdict(Interval(-0.01, low, high)) == expected
+
+
+BETTER, UNCLEAR, WORSE = (-0.02, -0.001), (-0.02, 0.001), (0.001, 0.02)
+
+
+@pytest.mark.parametrize("result, over_under, expected", [
+    (BETTER, UNCLEAR, "switch"), (BETTER, BETTER, "switch"), (BETTER, WORSE, "keep"),
+    (UNCLEAR, UNCLEAR, "keep"), (UNCLEAR, BETTER, "keep"), (WORSE, BETTER, "keep"),
+    ((None, None), BETTER, "keep"),       # too few weeks for an interval: not proven better
+    (BETTER, (None, None), "switch"),     # ... and not proven worse
+])
+def test_when_to_switch(result, over_under, expected):
+    def compared(ends):
+        return {"log_loss": {"value": 0.0, "low": ends[0], "high": ends[1]}}
+
+    assert decide({"result": compared(result), "over_under": compared(over_under)}) == expected
+
+
+def test_both_comparisons_agree_with_scoring_by_hand(pool):
+    c = tuned_versus_today(pool)
+    today, tuned = (pool.models[name].table for name in (MODEL_TODAY, MODEL_TUNED))
+    for market, loss in {
+        "result": lambda t: np.mean([-math.log(row[m.outcome]) for row, m in zip(t, pool.matches)]),
+        "over_under": lambda t: np.mean([-math.log(row[3] if m.is_over else 1 - row[3]) for row, m in zip(t, pool.matches)]),
+    }.items():
+        assert c[market]["today_log_loss"] == pytest.approx(loss(today))
+        assert c[market]["log_loss"]["value"] == pytest.approx(loss(tuned) - loss(today))
 
 
 def test_check_counts_gaps_without_looking_at_results():

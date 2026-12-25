@@ -569,13 +569,18 @@ export interface GridCell extends ModelSettings {
   versus_today: Interval
 }
 
-export interface TunedVersusToday {
-  count: number
+export interface SettingsComparison {
   today_log_loss: number
   tuned_log_loss: number
-  log_loss: Interval
+  log_loss: Interval // tuned minus app: below 0 = tuned is better
   brier: Interval
   verdict: 'better' | 'worse' | 'no_clear_difference'
+}
+
+export interface TunedVersusToday {
+  count: number
+  result: SettingsComparison
+  over_under: SettingsComparison
 }
 
 export interface CodeVersion {
@@ -603,6 +608,7 @@ export interface ExamPart {
 export interface ExamResults extends ExamPart {
   today: ModelSettings
   tuned: ModelSettings
+  decision: 'switch' | 'keep' | null // on the exam seasons only; null = nothing to compare
   extra: ExamPart | null
 }
 

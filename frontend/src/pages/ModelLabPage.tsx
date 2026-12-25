@@ -3,6 +3,7 @@ import type {
   BacktestReport,
   CalibrationOutcome,
   ExamPart,
+  ExamResults,
   ExamRun,
   Forecast,
   ModelLab,
@@ -12,6 +13,7 @@ import CalibrationChart from '../components/modellab/CalibrationChart'
 import {
   calibrationSentence,
   confidenceSentence,
+  decisionSentence,
   edgeWarning,
   FORECAST_NAMES,
   intervalText,
@@ -22,7 +24,7 @@ import {
   settingsText,
   signed,
   tuningSentence,
-  verdictSentence,
+  VERDICTS,
 } from '../components/modellab/labText'
 import { ScoreTable } from '../components/modellab/ScoreTables'
 import SettingsGrid from '../components/modellab/SettingsGrid'
@@ -99,7 +101,7 @@ export default function ModelLabPage() {
             </p>
           )}
           <Report report={current.report} />
-          {current.part && <TunedCard part={current.part} isExam={current.view === 'exam'} />}
+          {current.part && <TunedCard part={current.part} decision={current.view === 'exam' && exam ? exam.decision : null} />}
         </>
       )}
 
@@ -347,36 +349,42 @@ function ConfidenceCard({ report }: { report: BacktestReport }) {
   )
 }
 
-function TunedCard({ part, isExam }: { part: ExamPart; isExam: boolean }) {
+function TunedCard({ part, decision }: { part: ExamPart; decision: ExamResults['decision'] }) {
   const t = part.tuned_versus_today
   return (
     <section className="card">
       <h2>Tuned settings against the app’s</h2>
-      <p className="lab-sentence">{verdictSentence(t, isExam)}</p>
+      <p className="lab-sentence">{decisionSentence(t, decision)}</p>
       {t && (
         <>
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Log loss, app’s settings</th>
-                  <th>Log loss, tuned</th>
+                  <th>Log loss</th>
+                  <th>App’s settings</th>
+                  <th>Tuned</th>
                   <th>Tuned − app’s (95% interval)</th>
+                  <th>Tuned is</th>
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td>{t.today_log_loss.toFixed(4)}</td>
-                  <td>{t.tuned_log_loss.toFixed(4)}</td>
-                  <td>{intervalText(t.log_loss)}</td>
-                </tr>
+                {([['Match result', t.result], ['Over/under 2.5', t.over_under]] as const).map(([name, c]) => (
+                  <tr key={name}>
+                    <td>{name}</td>
+                    <td>{c.today_log_loss.toFixed(4)}</td>
+                    <td>{c.tuned_log_loss.toFixed(4)}</td>
+                    <td>{intervalText(c.log_loss)}</td>
+                    <td>{VERDICTS[c.verdict]}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
           <p className="footnote">
             All {t.count.toLocaleString()} matches, since this needs no odds. The rule was fixed before the exam was run:
-            tuned settings count as better only if the whole interval is below 0. The app’s settings don’t change by
-            themselves.
+            switch only if match results are clearly better (the whole interval is below 0) and over/under 2.5 isn’t
+            clearly worse (its whole interval isn’t above 0). The app’s settings don’t change by themselves.
           </p>
         </>
       )}

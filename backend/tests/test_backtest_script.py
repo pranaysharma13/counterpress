@@ -128,7 +128,11 @@ def test_tune_never_opens_a_later_file(files, tmp_path, monkeypatch, quick):
     assert set(opened) == {*LEARNING, *TUNING}
 
 
-def test_tune_then_exam(files, tuned, capsys):
+def test_tune_then_exam(files, tuned, capsys, monkeypatch):
+    printed_before_saving = []
+    save = script.save_results
+    monkeypatch.setattr(script, "save_results",
+                        lambda *args: (printed_before_saving.append(capsys.readouterr().out), save(*args))[1])
     assert run("exam", files, tuned) == 0
     results = load_results(tuned)
     exam = results["exam"]
@@ -137,11 +141,18 @@ def test_tune_then_exam(files, tuned, capsys):
     assert exam["tuned"]["half_life_days"] == pytest.approx(900)
     # Every match counts when settings are compared: 4 teams, 2 meetings home and away, 5 leagues.
     assert exam["tuned_versus_today"]["count"] == 3 * 24 * 5 == exam["report"]["matches"]
+    # Both comparisons for both groups of seasons, but only the exam decides.
+    for part in (exam, exam["extra"]):
+        assert {"result", "over_under"} < set(part["tuned_versus_today"])
+    assert exam["decision"] in ("switch", "keep") and "decision" not in exam["extra"]
     assert results["exam_runs"][0]["finished_at"] and not results["exam_runs"][0]["different_settings"]
     assert results["tuning"]["report"]["seasons"] == list(TUNING)
     # Nothing that identifies a team or a match gets saved, and no score is printed on the way.
     assert not re.search(r"(E0|SP1|I1|D1|F1) \d\d", tuned.read_text())
-    assert "log loss" not in capsys.readouterr().out.lower()
+    assert "log loss" not in "".join(printed_before_saving).lower()
+    out = capsys.readouterr().out
+    assert "Match result" in out and "Over/under 2.5" in out
+    assert out.count("Conclusion:") == 1 and ("SWITCH" in out) == (exam["decision"] == "switch")
 
 
 def test_several_cores_give_the_same_results_as_one(files):
@@ -183,6 +194,21 @@ def test_a_changed_app_setting_is_refused_too(files, tuned, monkeypatch, no_pred
     assert run("exam", files, tuned) == 1
 
 
+def test_a_changed_switching_rule_is_refused_too(files, tuned, monkeypatch, no_predictions):
+    assert run("exam", files, tuned) == 0
+    monkeypatch.setattr(script, "SWITCH_RULE", {**script.SWITCH_RULE, "must_not_be_worse": []})
+    assert run("exam", files, tuned) == 1
+
+
+def test_a_file_with_only_a_tuning_still_loads(client, tuned):
+    """The shape a file has when `tune` was run before the switching rule was added."""
+    data = json.loads(tuned.read_text())
+    assert set(data) == {"version", "tuning", "exam", "exam_runs"} and data["version"] == 1
+    assert data["exam"] is None and data["exam_runs"] == []
+    app.dependency_overrides[get_results_path] = lambda: tuned
+    assert client.get("/api/model-lab").json() == data
+
+
 def test_a_crashed_exam_still_counts(files, tuned, monkeypatch, no_predictions):
     def crash(*args):
         raise KeyboardInterrupt
@@ -213,7 +239,7 @@ def test_when_tuning_picks_todays_settings(files, tuned, capsys):
     tuned.write_text(json.dumps(data))
     assert run("exam", files, tuned) == 0
     exam = load_results(tuned)["exam"]
-    assert exam["tuned_versus_today"] is None
+    assert exam["tuned_versus_today"] is None and exam["decision"] is None
     assert [r["forecast"] for r in exam["report"]["result"]["rows"]] == ["naive", "model_today", "pinnacle", "average"]
     assert "nothing to compare" in capsys.readouterr().out
 
