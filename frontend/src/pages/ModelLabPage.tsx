@@ -1,0 +1,443 @@
+import { useState } from 'react'
+import type {
+  BacktestReport,
+  CalibrationOutcome,
+  ExamPart,
+  ExamRun,
+  Forecast,
+  ModelLab,
+  TuningResults,
+} from '../api'
+import CalibrationChart from '../components/modellab/CalibrationChart'
+import {
+  calibrationSentence,
+  confidenceSentence,
+  edgeWarning,
+  FORECAST_NAMES,
+  intervalText,
+  leadersSentence,
+  OUTCOME_NAMES,
+  scoreboardSentence,
+  seasonRange,
+  settingsText,
+  signed,
+  tuningSentence,
+  verdictSentence,
+} from '../components/modellab/labText'
+import { ScoreTable } from '../components/modellab/ScoreTables'
+import SettingsGrid from '../components/modellab/SettingsGrid'
+import { percent } from '../format'
+import { useResource } from '../useResource'
+
+type View = 'exam' | 'extra' | 'tuning'
+
+export default function ModelLabPage() {
+  const { data, error } = useResource<ModelLab>('/api/model-lab')
+  const [picked, setPicked] = useState<View | null>(null)
+
+  if (error) return <p className="error banner">{error}</p>
+  if (!data) return <p className="muted">Loading…</p>
+
+  const { tuning, exam } = data
+  const views: { view: View; name: string; part: ExamPart | null; report: BacktestReport }[] = []
+  if (exam) views.push({ view: 'exam', name: 'Exam', part: exam, report: exam.report })
+  if (exam?.extra) views.push({ view: 'extra', name: 'Newer seasons', part: exam.extra, report: exam.extra.report })
+  if (tuning) views.push({ view: 'tuning', name: 'Tuning', part: null, report: tuning.report })
+  const current = views.find((v) => v.view === picked) ?? views[0]
+
+  return (
+    <div className="lab">
+      <section className="card">
+        <h2>How good is the goals model?</h2>
+        <p className="hint">
+          A backtest: for every past match, the model is fitted only on matches before that day, then its prediction is
+          scored against what happened. Lower scores are better.
+        </p>
+        {!tuning && !exam && (
+          <div className="note">
+            <strong>The backtest hasn’t been run yet.</strong> From the <code>backend/</code> folder, with the match data
+            imported:
+            <pre>
+              python -m scripts.backtest check{'\n'}python -m scripts.backtest tune{'\n'}python -m scripts.backtest exam
+            </pre>
+          </div>
+        )}
+        {tuning && !exam && (
+          <p className="note">
+            Only the tuning has been run. Those seasons were used to choose the settings, so the honest test is still to
+            come: <code>python -m scripts.backtest exam</code>
+          </p>
+        )}
+        <ExamWarnings lab={data} />
+        <Limits />
+      </section>
+
+      {current && (
+        <>
+          <div className="lab-views" role="group" aria-label="Seasons">
+            {views.map((v) => (
+              <button
+                key={v.view}
+                className={`chip ${v.view === current.view ? 'active' : ''}`}
+                aria-pressed={v.view === current.view}
+                onClick={() => setPicked(v.view)}
+              >
+                {v.name} · {seasonRange(v.report.seasons)}
+              </button>
+            ))}
+          </div>
+          {current.view === 'tuning' && (
+            <p className="note">
+              These seasons chose the tuned settings, so the tuned model’s scores here are flattering. They also include
+              many matches played in empty stadiums (2020 and 2021), when home advantage was smaller than usual.
+            </p>
+          )}
+          {current.view === 'extra' && (
+            <p className="note">
+              Compared with market-average odds only: Football-Data.co.uk reports that Pinnacle’s odds in their files have
+              been out of date since July 2025. Results up to {current.report.last_match}.
+            </p>
+          )}
+          <Report report={current.report} />
+          {current.part && <TunedCard part={current.part} isExam={current.view === 'exam'} />}
+        </>
+      )}
+
+      {tuning && <TuningCard tuning={tuning} />}
+      {data.exam_runs.length > 0 && <RunsCard runs={data.exam_runs} />}
+    </div>
+  )
+}
+
+function ExamWarnings({ lab }: { lab: ModelLab }) {
+  const runs = lab.exam_runs
+  const code = new Set(runs.map((r) => r.code.commit))
+  const changedCode = code.size > 1 || (runs.length > 1 && runs.some((r) => r.code.uncommitted_changes))
+  const tunedAgain =
+    lab.exam && lab.tuning && (lab.exam.tuned.xi !== lab.tuning.best.xi || lab.exam.tuned.prior_sd !== lab.tuning.best.prior_sd)
+  return (
+    <>
+      {runs.some((r) => r.different_settings) && (
+        <p className="note bad">
+          <strong>The exam was run again with different settings.</strong> That makes it a weaker test: settings can end up
+          chosen because they did well on it.
+        </p>
+      )}
+      {changedCode && (
+        <p className="note bad">
+          The code changed, or may have changed, between exam runs. If the change touched the model, the later run was a
+          second look at the exam.
+        </p>
+      )}
+      {tunedAgain && (
+        <p className="note">The tuning has changed since the exam was run, so the exam below used other tuned settings.</p>
+      )}
+      {runs.length > 0 && runs[runs.length - 1].finished_at === null && (
+        <p className="note">The last exam run stopped before the end, so it saved no results.</p>
+      )}
+    </>
+  )
+}
+
+function Limits() {
+  return (
+    <details className="lab-details" open>
+      <summary>What to keep in mind</summary>
+      <ul>
+        <li>
+          Closing odds know the line-ups and late news. The model only sees past scores, so losing to the market is
+          expected.
+        </li>
+        <li>
+          The backtest refits the model before every match date. The app is only as current as your last import and refit,
+          so real use will be a little worse.
+        </li>
+        <li>
+          The app’s prior SD and 20-match limit were informed by a trial fit on all the files, including the exam seasons.
+          No predictions were scored then, but the exam isn’t perfectly untouched.
+        </li>
+        <li>The tuning seasons include matches played in empty stadiums.</li>
+      </ul>
+    </details>
+  )
+}
+
+function Report({ report }: { report: BacktestReport }) {
+  return (
+    <>
+      <section className="card">
+        <h2>Scoreboard: match result</h2>
+        <p className="lab-sentence">{scoreboardSentence(report.result, 'match results')}</p>
+        <ScoreTable board={report.result} />
+        <p className="footnote">
+          The naive guess is how often home wins, draws and away wins happened in earlier matches of the league.
+          Share of the gap closed: 0% is no better than the naive guess, 100% is as good as{' '}
+          {report.result.gap_reference === 'average' ? 'the market average' : 'Pinnacle'}.
+        </p>
+      </section>
+      <section className="card">
+        <h2>Scoreboard: over/under 2.5 goals</h2>
+        <p className="lab-sentence">{scoreboardSentence(report.over_under, 'over/under 2.5')}</p>
+        <ScoreTable board={report.over_under} />
+      </section>
+      <CalibrationCard report={report} />
+      <HalfTimeCard report={report} />
+      <ConfidenceCard report={report} />
+    </>
+  )
+}
+
+function CalibrationCard({ report }: { report: BacktestReport }) {
+  const [outcome, setOutcome] = useState<CalibrationOutcome>('home')
+  const [forecast, setForecast] = useState<Forecast>('model_today')
+  const forOutcome = report.calibration.filter((c) => c.outcome === outcome)
+  // The forecast picked for one group of seasons may not exist in another (no Pinnacle in the newest).
+  const series = forOutcome.find((c) => c.forecast === forecast) ?? forOutcome[0]
+  const outcomes = [...new Set(report.calibration.map((c) => c.outcome))]
+
+  return (
+    <section className="card">
+      <h2>Calibration: do the chances mean what they say?</h2>
+      <p className="lab-sentence">
+        {series ? calibrationSentence(series) : 'No match had complete closing odds, so there is nothing to show.'}
+      </p>
+      <p className="hint">
+        Matches are sorted by the chance they were given and cut into 10 equal groups. On the dashed line, something given
+        30% happened 30% of the time. The vertical lines are 95% intervals.
+      </p>
+      <div className="lab-filters">
+        <div className="lab-views" role="group" aria-label="Outcome">
+          {outcomes.map((o) => (
+            <button key={o} className={`chip ${o === outcome ? 'active' : ''}`} aria-pressed={o === outcome} onClick={() => setOutcome(o)}>
+              {OUTCOME_NAMES[o]}
+            </button>
+          ))}
+        </div>
+        {series && (
+          <select aria-label="Forecast" value={series.forecast} onChange={(e) => setForecast(e.target.value as Forecast)}>
+            {forOutcome.map((c) => (
+              <option key={c.forecast} value={c.forecast}>
+                {FORECAST_NAMES[c.forecast]}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {series && <CalibrationChart series={series} />}
+    </section>
+  )
+}
+
+function HalfTimeCard({ report }: { report: BacktestReport }) {
+  const board = report.half_time
+  const withoutTotal = Object.values(board.without_total).reduce((sum, n) => sum + n, 0)
+  return (
+    <section className="card">
+      <h2>In-play, checked at half-time</h2>
+      <p className="lab-sentence">{leadersSentence(report)}</p>
+      <p className="hint">
+        The real half-time score goes in, and the full-time result is predicted with the same in-play code the app uses.
+        Here the naive guess is how often each result followed that half-time lead in earlier matches.
+      </p>
+      <ScoreTable board={board} />
+      {board.leaders.length > 0 && (
+        <>
+          <h3>Teams leading at half-time</h3>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Forecast</th>
+                  <th>Average chance given</th>
+                  <th>They won</th>
+                  <th>Difference (percentage points)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {board.leaders.map((l) => (
+                  <tr key={l.forecast}>
+                    <td>{FORECAST_NAMES[l.forecast]}</td>
+                    <td>{percent(l.predicted, 1)}</td>
+                    <td>{intervalText(l.won, (n) => percent(n, 1))}</td>
+                    <td>{intervalText(l.difference, (n) => signed(n * 100, 1))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="footnote">
+            {board.leaders[0].count.toLocaleString()} matches with a leader at half-time. Above 0 = overrated.
+            {withoutTotal > 0 && ` ${withoutTotal} sets of odds had no usable over/under, so their goals come from 1X2 alone.`}
+          </p>
+        </>
+      )}
+    </section>
+  )
+}
+
+function ConfidenceCard({ report }: { report: BacktestReport }) {
+  return (
+    <section className="card">
+      <h2>Teams with few matches</h2>
+      <p className="lab-sentence">{confidenceSentence(report)}</p>
+      <p className="hint">
+        A team is low confidence under 20 weighted matches, the limit the app uses. {report.new_team_matches}{' '}
+        {report.new_team_matches === 1 ? 'match' : 'matches'} had a team with no earlier match at all, predicted as league
+        average. Every match counts here, because no odds are needed.
+      </p>
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Goals per match</th>
+              <th>Predicted</th>
+              <th>Actual</th>
+              <th>Difference (95% interval)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {report.confidence.flatMap((c) =>
+              c.groups.flatMap((g) =>
+                (['scored', 'conceded'] as const).map((what) => (
+                  <tr key={`${c.forecast}-${g.group}-${what}`}>
+                    <td>
+                      {g.group === 'low' ? 'Low-confidence teams' : 'Other teams'}, {what}
+                      <span className="cell-sub">{FORECAST_NAMES[c.forecast]}</span>
+                    </td>
+                    <td>{g.goals[what].predicted.toFixed(2)}</td>
+                    <td>{g.goals[what].actual.toFixed(2)}</td>
+                    <td>{intervalText(g.goals[what].difference, (n) => signed(n, 2))}</td>
+                  </tr>
+                )),
+              ),
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Match result</th>
+              <th>Matches</th>
+              <th>Log loss</th>
+              <th>Naive log loss</th>
+              <th>Model − naive (95% interval)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {report.confidence.flatMap((c) =>
+              c.groups.map((g) => (
+                <tr key={`${c.forecast}-${g.group}`}>
+                  <td>
+                    {g.group === 'low' ? 'With a low-confidence team' : 'Both teams above the limit'}
+                    <span className="cell-sub">{FORECAST_NAMES[c.forecast]}</span>
+                  </td>
+                  <td>{g.matches.toLocaleString()}</td>
+                  <td>{g.log_loss.toFixed(4)}</td>
+                  <td>{g.naive_log_loss.toFixed(4)}</td>
+                  <td>{intervalText(g.versus_naive)}</td>
+                </tr>
+              )),
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+function TunedCard({ part, isExam }: { part: ExamPart; isExam: boolean }) {
+  const t = part.tuned_versus_today
+  return (
+    <section className="card">
+      <h2>Tuned settings against the app’s</h2>
+      <p className="lab-sentence">{verdictSentence(t, isExam)}</p>
+      {t && (
+        <>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Log loss, app’s settings</th>
+                  <th>Log loss, tuned</th>
+                  <th>Tuned − app’s (95% interval)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>{t.today_log_loss.toFixed(4)}</td>
+                  <td>{t.tuned_log_loss.toFixed(4)}</td>
+                  <td>{intervalText(t.log_loss)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="footnote">
+            All {t.count.toLocaleString()} matches, since this needs no odds. The rule was fixed before the exam was run:
+            tuned settings count as better only if the whole interval is below 0. The app’s settings don’t change by
+            themselves.
+          </p>
+        </>
+      )}
+    </section>
+  )
+}
+
+function TuningCard({ tuning }: { tuning: TuningResults }) {
+  const warning = edgeWarning(tuning)
+  return (
+    <section className="card">
+      <h2>Settings grid</h2>
+      <p className="lab-sentence">{tuningSentence(tuning)}</p>
+      <p className="hint">
+        Match-result log loss on all {tuning.count.toLocaleString()} matches of {seasonRange(tuning.report.seasons)}. A darker
+        cell is a better score. Half-life: after this many days a match counts half. Prior SD: how far a team’s rating may
+        move from average on little evidence.
+      </p>
+      {warning && <p className="note bad">{warning}</p>}
+      <SettingsGrid tuning={tuning} />
+      <p className="footnote">These seasons include matches played in empty stadiums, which may pull the best settings a little.</p>
+    </section>
+  )
+}
+
+function RunsCard({ runs }: { runs: ExamRun[] }) {
+  return (
+    <section className="card">
+      <h2>Every exam run</h2>
+      <p className="lab-sentence">
+        {runs.length === 1 ? 'The exam has been started once.' : `The exam has been started ${runs.length} times.`}
+      </p>
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Started</th>
+              <th>Tuned settings</th>
+              <th>Code version</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            {runs.map((r) => (
+              <tr key={r.started_at}>
+                <td>{new Date(r.started_at).toLocaleString()}</td>
+                <td>{settingsText(r.settings.tuned)}</td>
+                <td>
+                  {r.code.commit ?? 'unknown'}
+                  {r.code.uncommitted_changes && <span className="cell-sub">with uncommitted changes</span>}
+                </td>
+                <td>
+                  {[r.different_settings && 'different settings', r.finished_at === null && 'didn’t finish']
+                    .filter(Boolean)
+                    .join(', ') || '–'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
