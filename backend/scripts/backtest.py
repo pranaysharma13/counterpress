@@ -1,0 +1,321 @@
+"""How good is the goals model on past seasons? Run from the backend/ folder:
+
+    python -m scripts.backtest check     # gaps in the files; computes no predictions or scores
+    python -m scripts.backtest tune      # choose the settings on 2019/20-2021/22
+    python -m scripts.backtest exam      # score them once on 2022/23-2024/25
+
+Run them in that order. The results appear on the Model Lab tab. `tune` never opens a file after
+2021/22. `exam` writes down its settings before it scores anything, and refuses to run again
+with different ones unless you add --different-settings, which the page then shows.
+
+No network requests, and nothing in the app's database or settings is changed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+from collections.abc import Callable, Hashable, Mapping, Sequence
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from app.core import scoring
+from app.core.backtest import (
+    EXAM,
+    FIRST_EXTRA,
+    GRID,
+    LEARNING,
+    MAX_HALF_TIME_LEAD,
+    MAX_MARGIN,
+    MIN_MARGIN,
+    TODAY,
+    TUNING,
+    BacktestMatch,
+    Settings,
+    Source,
+    run_history,
+    run_market_goals,
+    run_model,
+    scored_matches,
+    sources_for,
+)
+from app.core.backtest_report import (
+    MODEL_TODAY,
+    MODEL_TUNED,
+    Pool,
+    check_season,
+    join_runs,
+    pick_settings,
+    report,
+    settings_from_json,
+    settings_json,
+    tuned_versus_today,
+)
+from app.core.goals_model import MIN_WEIGHTED_MATCHES, GoalsModelError
+from app.core.in_play import DEFAULT_FIRST_HALF_SHARE, MIN_GOALS_FOR_SHARE
+from app.data.backtest_data import imported_seasons, load_matches, missing_files, read_season, season_file
+from app.data.backtest_results import (
+    RESULTS_PATH,
+    BacktestResultsError,
+    ExamLocked,
+    finish_exam_run,
+    load_results,
+    save_results,
+    start_exam_run,
+)
+from app.data.football_data import DATA_DIR, LEAGUES, FootballDataError
+
+SOURCES: tuple[Source, ...] = ("pinnacle", "average")
+
+
+class CannotRun(Exception):
+    """Something has to be done first. The message says what."""
+
+
+# ---------------------------------------------------------------------------
+# Doing the work on several cores
+# ---------------------------------------------------------------------------
+
+def run_jobs(what: str, jobs: Mapping[Hashable, tuple[Callable, tuple]], workers: int) -> dict[Hashable, Any]:
+    """Run every job and say how far along we are. Which core runs what can't change a result."""
+    done: dict[Hashable, Any] = {}
+
+    def finished(key: Hashable, value: Any) -> None:
+        done[key] = value
+        # A line every tenth of the way, whatever the number of jobs.
+        if len(done) * 10 // len(jobs) > (len(done) - 1) * 10 // len(jobs):
+            print(f"  {what}: {len(done)} of {len(jobs)}", flush=True)
+
+    if workers == 1:
+        for key, (function, args) in jobs.items():
+            finished(key, function(*args))
+        return done
+    with ProcessPoolExecutor(workers) as executor:
+        futures = {executor.submit(function, *args): key for key, (function, args) in jobs.items()}
+        try:
+            for future in as_completed(futures):
+                finished(futures[future], future.result())
+        except BaseException:
+            executor.shutdown(cancel_futures=True)    # don't finish hundreds of fits after a failure
+            raise
+    return done
+
+
+Leagues = dict[str, list[BacktestMatch]]
+
+
+def predict(
+    leagues: Leagues, seasons: Sequence[str], settings: Sequence[Settings], workers: int
+) -> tuple[dict[str, Any], dict[Settings, dict[str, Any]]]:
+    """Walk forward through `seasons`: (history per league, model runs per setting and league)."""
+    jobs: dict[Hashable, tuple[Callable, tuple]] = {}
+    for league, matches in leagues.items():
+        jobs[("history", league)] = (run_history, (matches, seasons))
+        for s in settings:
+            jobs[(s, league)] = (run_model, (matches, seasons, s))
+    done = run_jobs("Predicting", jobs, workers)
+    return (
+        {league: done[("history", league)] for league in leagues},
+        {s: {league: done[(s, league)] for league in leagues} for s in settings},
+    )
+
+
+def build_pool(
+    leagues: Leagues, seasons: Sequence[str], history: dict[str, Any],
+    models: dict[str, dict[str, Any]], workers: int,
+) -> Pool:
+    scored = {league: scored_matches(matches, seasons) for league, matches in leagues.items()}
+    # rho comes from today's settings: that's the model the app would take it from.
+    goals = run_jobs("Reading closing odds", {
+        (league, source): (run_market_goals, (scored[league], source, models[MODEL_TODAY][league].rho))
+        for league in leagues for source in SOURCES
+    }, workers)
+    return Pool.join([
+        Pool(scored[league], history[league], {name: runs[league] for name, runs in models.items()},
+             {source: goals[(league, source)] for source in SOURCES})
+        for league in leagues
+    ])
+
+
+# ---------------------------------------------------------------------------
+# The three commands
+# ---------------------------------------------------------------------------
+
+def load_all(seasons: Sequence[str], data_dir: Path) -> Leagues:
+    missing = missing_files(seasons, data_dir)
+    if missing:
+        raise CannotRun("These files haven't been imported:\n  " + "\n  ".join(missing))
+    return {league: load_matches(league, seasons, data_dir) for league in LEAGUES}
+
+
+def tune(data_dir: Path, results_path: Path, workers: int) -> None:
+    results = load_results(results_path)
+    leagues = load_all([*LEARNING, *TUNING], data_dir)
+    print(f"Trying {len(GRID)} settings on {', '.join(map(season_name, TUNING))}.")
+    history, runs = predict(leagues, TUNING, GRID, workers)
+
+    # The same order Pool.join uses: league by league.
+    matches = [m for league in leagues for m in scored_matches(leagues[league], TUNING)]
+    best, picked = pick_settings(matches, {s: join_runs(list(runs[s].values())) for s in GRID})
+    models = {MODEL_TODAY: runs[TODAY]} | ({} if best == TODAY else {MODEL_TUNED: runs[best]})
+    pool = build_pool(leagues, TUNING, history, models, workers)
+
+    tuning = {"ran_at": _now().isoformat(), "code": code_version(), **picked, "report": report(pool, TUNING)}
+    save_results({**results, "tuning": tuning}, results_path)
+
+    print(f"\nBest of {len(GRID)}: half-life {best.half_life_days:.0f} days, prior SD {best.prior_sd:g}.")
+    if best == TODAY:
+        print("Those are the app's current settings, so the exam has no tuned-against-current comparison.")
+    if picked["on_edge"]:
+        print("WARNING: the best value is on the edge of the grid, so an even better one may lie outside it.")
+    print("The whole grid is on the Model Lab tab.")
+
+
+def exam(data_dir: Path, results_path: Path, workers: int, force: bool = False) -> None:
+    results = load_results(results_path)
+    if results["tuning"] is None:
+        raise CannotRun("Run `python -m scripts.backtest tune` first: the exam needs settings that are already chosen.")
+    tuned = settings_from_json(results["tuning"]["best"])
+
+    extra = [s for s in imported_seasons(data_dir) if s >= FIRST_EXTRA]
+    leagues = load_all([*LEARNING, *TUNING, *EXAM, *extra], data_dir)
+
+    # On record before anything is scored, so a run that stops halfway still counts as a look.
+    results = start_exam_run(results, locked_settings(tuned), code_version(), _now(), force)
+    save_results(results, results_path)
+
+    print(f"Exam on {', '.join(map(season_name, EXAM))}"
+          + (f", and separately {', '.join(map(season_name, extra))}." if extra else "."))
+    settings = {MODEL_TODAY: TODAY} | ({} if tuned == TODAY else {MODEL_TUNED: tuned})
+    history, runs = predict(leagues, [*EXAM, *extra], list(settings.values()), workers)
+    pool = build_pool(leagues, [*EXAM, *extra], history, {name: runs[s] for name, s in settings.items()}, workers)
+
+    def part(seasons: Sequence[str]) -> dict[str, Any]:
+        own = pool.select(np.array([m.season in seasons for m in pool.matches]))
+        return {"tuned_versus_today": tuned_versus_today(own), "report": report(own, seasons)}
+
+    outcome = {"today": settings_json(TODAY), "tuned": settings_json(tuned), **part(EXAM),
+               "extra": part(extra) if extra else None}
+    save_results(finish_exam_run(results, outcome, _now()), results_path)
+
+    comparison = outcome["tuned_versus_today"]
+    print("\nTuned settings against the app's: "
+          + ("the same settings, so nothing to compare." if comparison is None else
+             {"better": "better.", "worse": "worse.", "no_clear_difference": "no clear difference."}[comparison["verdict"]]))
+    print("The results are on the Model Lab tab.")
+
+
+def check(data_dir: Path) -> None:
+    """Counts of gaps in the files. No predictions, scores or outcome frequencies."""
+    print("Per market: missing / unreadable / odd margin. Odds a season isn't compared with are shown as -.")
+    print(f"An odd margin is outside {MIN_MARGIN:.0%} to {MAX_MARGIN:.0%}. 'Lost' is the most any comparison would drop.\n")
+    print(f"{'Season':<8} {'League':<15} {'Matches':>7} {'No HT':>6} {'Pinn 1X2':>10} {'Pinn O/U':>10} {'Avg 1X2':>10} {'Avg O/U':>10} {'Lost':>6}")
+    flagged = []
+    seasons = sorted({*LEARNING, *TUNING, *EXAM, *imported_seasons(data_dir)})
+    missing = missing_files(seasons, data_dir)
+    for season in seasons:
+        for league, name in LEAGUES.items():
+            if f"{season}/{league}.csv" in missing:
+                continue
+            c = check_season(read_season(season_file(league, season, data_dir), season), season)
+            cells = []
+            for source in SOURCES:
+                for market in ("result", "over_under"):
+                    problems = c["prices"].get(f"{source}_{market}")
+                    cells.append("-" if problems is None else
+                                 " / ".join(str(problems.get(p, 0)) for p in ("missing", "unreadable", "margin")))
+            lost = max(c["lost"].values())
+            print(f"{season_name(season):<8} {name:<15} {c['matches']:>7} {c['half_time_missing']:>6} "
+                  + " ".join(f"{text:>10}" for text in cells) + f" {lost:>6.1%}")
+            if c["flagged"]:
+                flagged.append(f"{season_name(season)} {name}: "
+                               + (", ".join(f"{k} {v:.1%}" for k, v in c["lost"].items() if v) or "no matches"))
+    print()
+    print("\n".join(["Would lose more than 5% of their matches:", *(f"  {f}" for f in flagged)]) if flagged
+          else "No league and season would lose more than 5% of its matches.")
+    if missing:
+        print("Not imported: " + ", ".join(missing))
+
+
+# ---------------------------------------------------------------------------
+# Details
+# ---------------------------------------------------------------------------
+
+def locked_settings(tuned: Settings) -> dict[str, Any]:
+    """Everything that is a choice and could move a score."""
+    return {
+        "today": settings_json(TODAY),
+        "tuned": settings_json(tuned),
+        "fixed": {
+            "exam_seasons": list(EXAM),
+            "min_weighted_matches": MIN_WEIGHTED_MATCHES,
+            "first_half_share": [DEFAULT_FIRST_HALF_SHARE, MIN_GOALS_FOR_SHARE],
+            "margins": [MIN_MARGIN, MAX_MARGIN],
+            "max_half_time_lead": MAX_HALF_TIME_LEAD,
+            "sources": {s: list(sources_for(s)) for s in (*EXAM, FIRST_EXTRA)},
+            "bootstrap": [scoring.RESAMPLES, scoring.SEED],
+        },
+    }
+
+
+def code_version() -> dict[str, Any]:
+    """The lock compares settings, not code. Recording the commit at least makes a change to the
+    model between two runs visible."""
+    backend = Path(__file__).resolve().parents[1]
+
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], cwd=backend, capture_output=True, text=True, check=True).stdout.strip()
+
+    try:
+        return {"commit": git("rev-parse", "--short", "HEAD"),
+                "uncommitted_changes": bool(git("status", "--porcelain", "--", "app", "scripts"))}
+    except (OSError, subprocess.CalledProcessError):    # no git, or a copy without its history
+        return {"commit": None, "uncommitted_changes": None}
+
+
+def season_name(code: str) -> str:
+    return f"20{code[:2]}/{code[2:]}"
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def main(argv: Sequence[str] | None = None, data_dir: Path = DATA_DIR, results_path: Path = RESULTS_PATH) -> int:
+    parser = argparse.ArgumentParser(prog="python -m scripts.backtest", description="Score the goals model on past seasons.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("check", help="count gaps in the files; no predictions or scores")
+    # Two cores stay free, so the computer remains usable meanwhile.
+    default_workers = max(1, (os.cpu_count() or 1) - 2)
+    for name, text in (("tune", "choose the settings on the tuning seasons"), ("exam", "score them on the exam seasons")):
+        command = commands.add_parser(name, help=text)
+        command.add_argument("--workers", type=int, default=default_workers, help="processes to use (default: %(default)s)")
+        if name == "exam":
+            command.add_argument("--different-settings", action="store_true",
+                                 help="run again although the settings changed; the page will show it")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "check":
+            check(data_dir)
+        elif args.command == "tune":
+            tune(data_dir, results_path, max(1, args.workers))
+        else:
+            exam(data_dir, results_path, max(1, args.workers), args.different_settings)
+    except ExamLocked as exc:
+        print(f"Refused. {exc} Running it until it looks good would make it worthless.\n"
+              "If you have a good reason, add --different-settings; the Model Lab page will show that you did.")
+        return 1
+    except (CannotRun, FootballDataError, BacktestResultsError, GoalsModelError, scoring.ScoringError) as exc:
+        print(f"Stopped. {exc}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
