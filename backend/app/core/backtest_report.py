@@ -27,7 +27,7 @@ from app.core.backtest import (
     GRID_DECAYS,
     GRID_PRIOR_SDS,
     HOME,
-    TODAY,
+    BASELINE,
     BacktestMatch,
     HistoryRun,
     Market,
@@ -42,8 +42,10 @@ from app.core.goals_model import MIN_WEIGHTED_MATCHES
 from app.core.scoring import Interval, WeekBootstrap, brier_scores, calibration, gap_closed, log_losses, wilson
 
 NAIVE = "naive"
-# How the model rows are named in the results: with the app's settings, and with tuned ones.
-MODEL_TODAY, MODEL_TUNED = "model_today", "model_tuned"
+# How the model rows are named in the results: with the original settings, and with tuned ones.
+# In the results file the original settings are called "today", from when the app still used them.
+# Files that were already saved use that name, so it stays.
+MODEL_BASELINE, MODEL_TUNED = "model_today", "model_tuned"
 
 # `check` flags a league and season that would lose more than this share of its matches.
 MAX_LOST = 0.05
@@ -67,7 +69,7 @@ class Pool:
 
     matches: list[BacktestMatch]
     history: HistoryRun
-    models: dict[str, ModelRun]             # MODEL_TODAY and, if different, MODEL_TUNED
+    models: dict[str, ModelRun]             # MODEL_BASELINE and, if different, MODEL_TUNED
     goals: dict[Source, MarketGoals]        # the pre-match goals behind each source's odds
 
     @staticmethod
@@ -163,7 +165,7 @@ def scoreboard(
         return board
     losses = {name: log_losses(probs, outcomes) for name, probs in forecasts.items()}
     briers = {name: brier_scores(probs, outcomes) for name, probs in forecasts.items()}
-    models = [name for name in forecasts if name in (MODEL_TODAY, MODEL_TUNED)]
+    models = [name for name in forecasts if name in (MODEL_BASELINE, MODEL_TUNED)]
     # Pinnacle is the sharpest price we have, so it sets the gap wherever it can be used.
     reference = sources[0]
     for name in forecasts:
@@ -345,13 +347,13 @@ def pick_settings(matches: Sequence[BacktestMatch], runs: Mapping[Settings, Mode
     if best.prior_sd in (GRID_PRIOR_SDS[0], GRID_PRIOR_SDS[-1]):
         edges.append("prior_sd")
     return best, {
-        "today": settings_json(TODAY),
+        "today": settings_json(BASELINE),
         "best": settings_json(best),
-        "picked_today": best == TODAY,
+        "picked_today": best == BASELINE,
         "on_edge": edges,
         "count": len(matches),
         "grid": [
-            {**settings_json(s), "log_loss": float(loss.mean()), "versus_today": asdict(bootstrap.mean(loss - losses[TODAY]))}
+            {**settings_json(s), "log_loss": float(loss.mean()), "versus_today": asdict(bootstrap.mean(loss - losses[BASELINE]))}
             for s, loss in losses.items()
         ],
     }
@@ -380,7 +382,7 @@ def verdict(difference: Interval) -> str:
 
 def tuned_versus_today(pool: Pool) -> dict[str, Any] | None:
     """Match results and over/under 2.5, both on every match: this needs no odds. None if tuning
-    picked today's settings."""
+    picked the original settings."""
     if MODEL_TUNED not in pool.models:
         return None
     bootstrap = pool.bootstrap()
@@ -396,7 +398,7 @@ def tuned_versus_today(pool: Pool) -> dict[str, Any] | None:
             "verdict": verdict(difference),
         }
 
-    today, tuned = (pool.models[name].table for name in (MODEL_TODAY, MODEL_TUNED))
+    today, tuned = (pool.models[name].table for name in (MODEL_BASELINE, MODEL_TUNED))
     return {
         "count": len(pool.matches),
         "result": compare(today[:, :3], tuned[:, :3], pool.outcomes),
@@ -412,3 +414,78 @@ def decide(comparison: Mapping[str, Any], rule: Mapping[str, Any] = SWITCH_RULE)
     better = all(says(market) == "better" for market in rule["must_be_better"])
     worse = any(says(market) == "worse" for market in rule["must_not_be_worse"])
     return "switch" if better and not worse else "keep"
+
+
+# ---------------------------------------------------------------------------
+# The in-play adjustment for who is ahead
+# ---------------------------------------------------------------------------
+
+# WHEN TO TURN IT ON, decided before any exam was run and locked like SWITCH_RULE. The settings are
+# decided first. Then the goals model that votes is the one the app will use from then on. Pinnacle
+# votes too: its pre-match goals are the app's other source. Every voter has to pass everything.
+IN_PLAY_RULE: dict[str, Any] = {
+    "must_get_closer": ["leaders"],        # the leaders' average chance, to the share that won
+    "must_not_be_worse": ["log_loss"],
+    "voters": {"switch": [MODEL_TUNED, "pinnacle"], "keep": [MODEL_BASELINE, "pinnacle"]},
+}
+
+
+def in_play_comparison(pool: Pool, seasons: Sequence[str]) -> dict[str, Any]:
+    """Half-time forecasts without and with the adjustment, on the matches of the half-time table.
+
+    It asks for both explicitly, so it doesn't matter whether the app has it switched on."""
+    sources = sources_for(seasons[0])
+    keep, dropped = usable(pool.matches, sources, "result", half_time=True)
+    p = pool.select(keep)
+    if not p.matches:
+        return {"count": 0, "dropped": dropped, "rows": []}
+    outcomes, bootstrap = p.outcomes, p.bootstrap()
+    goals: dict[str, ModelRun | MarketGoals] = {**p.models, **{s: p.goals[s] for s in sources}}
+    rows = []
+    for name, run in goals.items():
+        forecasts = {
+            key: half_time_forecasts(run.lam, run.mu, p.matches, p.history.first_half_share, adjust=adjust)
+            for key, adjust in (("without", False), ("with", True))
+        }
+        losses = {key: log_losses(probs, outcomes) for key, probs in forecasts.items()}
+        difference = bootstrap.mean(losses["with"] - losses["without"])
+        rows.append({
+            "forecast": name,
+            "log_loss_without": float(losses["without"].mean()),
+            "log_loss_with": float(losses["with"].mean()),
+            "log_loss": asdict(difference),
+            "verdict": verdict(difference),
+            "leaders": _leaders_without_and_with(p.matches, forecasts),
+        })
+    return {"count": len(p.matches), "dropped": dropped, "rows": rows}
+
+
+def _leaders_without_and_with(
+    matches: Sequence[BacktestMatch], forecasts: Mapping[str, np.ndarray]
+) -> dict[str, Any] | None:
+    rows = {row["forecast"]: row for row in leader_rows(matches, forecasts)}
+    if not rows:
+        return None
+    off = {key: abs(row["difference"]["value"]) for key, row in rows.items()}
+    return {
+        "count": rows["with"]["count"], "won": rows["with"]["won"],
+        **{key: {"predicted": row["predicted"], "difference": row["difference"]} for key, row in rows.items()},
+        "closer": off["with"] < off["without"],    # equally far off isn't closer
+    }
+
+
+def decide_in_play(
+    comparison: Mapping[str, Any], settings_decision: str | None, rule: Mapping[str, Any] = IN_PLAY_RULE
+) -> dict[str, Any]:
+    """"turn_on" or "keep_off", who voted, and which forecasts would pass. Only ever asked about the
+    exam seasons. `settings_decision` is None if tuning picked the original settings: they stay."""
+    def passes(row: Mapping[str, Any]) -> bool:
+        closer = {"leaders": row["leaders"] is not None and row["leaders"]["closer"]}
+        return (all(closer[what] for what in rule["must_get_closer"])
+                and all(verdict(Interval(**row[score])) != "worse" for score in rule["must_not_be_worse"]))
+
+    passed = {row["forecast"]: passes(row) for row in comparison["rows"]}
+    voters = rule["voters"][settings_decision or "keep"]
+    # A voter without numbers can't approve anything.
+    approved = all(passed.get(voter, False) for voter in voters)
+    return {"decision": "turn_on" if approved else "keep_off", "voters": list(voters), "passed": passed}

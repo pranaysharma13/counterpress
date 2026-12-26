@@ -45,7 +45,7 @@ from app.core.backtest import (
     ModelRun,
     share_left_at_half_time,
 )
-from app.core.backtest_report import MODEL_TODAY, Pool, half_time_forecasts, leader_rows, usable
+from app.core.backtest_report import MODEL_BASELINE, Pool, half_time_forecasts, leader_rows, usable
 from app.core.scoring import Interval, WeekBootstrap
 
 # A team's own half-time lead. Two or more goals are one group: bigger leads are too rare to split.
@@ -221,7 +221,7 @@ def measure_second_half(pool: Pool, seasons: Sequence[str]) -> SecondHalf:
     season = np.array([m.season for m in p.matches])
 
     sources = {}
-    goals: Mapping[str, ModelRun | MarketGoals] = {MODEL_TODAY: p.models[MODEL_TODAY], "pinnacle": p.goals["pinnacle"]}
+    goals: Mapping[str, ModelRun | MarketGoals] = {MODEL_BASELINE: p.models[MODEL_BASELINE], "pinnacle": p.goals["pinnacle"]}
     for name, run in goals.items():
         predicted = second_half_goals(run, p.history)
         rows = group_rows(p.matches, predicted)

@@ -8,6 +8,7 @@ import type {
   ExamResults,
   Forecast,
   GoalsCheck,
+  InPlayDecision,
   Interval,
   ModelSettings,
   Scoreboard,
@@ -19,7 +20,7 @@ import { percent } from '../../format'
 
 export const FORECAST_NAMES: Record<Forecast, string> = {
   naive: 'Naive guess',
-  model_today: 'Goals model (app’s settings)',
+  model_today: 'Goals model (original settings)',
   model_tuned: 'Goals model (tuned)',
   pinnacle: 'Pinnacle closing odds',
   average: 'Market-average closing odds',
@@ -90,9 +91,9 @@ export function scoreboardSentence(board: Scoreboard, what: string): string {
   if (!naive || !market) return ''
   const market_name = reference === 'pinnacle' ? 'Pinnacle’s closing odds' : 'the market-average closing odds'
   const first = {
-    [-1]: `For ${what}, the app’s goals model predicts better than a naive guess`,
-    [0]: `For ${what}, the app’s goals model isn’t clearly better than a naive guess`,
-    [1]: `For ${what}, the app’s goals model predicts worse than a naive guess`,
+    [-1]: `For ${what}, the goals model (original settings) predicts better than a naive guess`,
+    [0]: `For ${what}, the goals model (original settings) isn’t clearly better than a naive guess`,
+    [1]: `For ${what}, the goals model (original settings) predicts worse than a naive guess`,
   }[side(naive)]
   const second = {
     [-1]: `better than ${market_name}, which is surprising enough to double-check`,
@@ -142,15 +143,39 @@ export const VERDICTS: Record<SettingsComparison['verdict'], string> = {
 
 /** `decision` is null for the newer seasons: they are shown, but only the exam decides. */
 export function decisionSentence(t: TunedVersusToday | null, decision: ExamResults['decision']): string {
-  if (!t) return 'Tuning picked the app’s current settings, so there is nothing to compare.'
+  if (!t) return 'Tuning picked the original settings, so there is nothing to compare.'
   const found = `Tuned settings on match results: ${VERDICTS[t.result.verdict]}. On over/under 2.5: ${VERDICTS[t.over_under.verdict]}.`
   if (decision === null) return `${found} These newer seasons don’t decide anything; only the exam does.`
-  return `${decision === 'switch' ? 'Switch to the tuned settings.' : 'Keep the app’s settings.'} ${found}`
+  return `${decision === 'switch' ? 'Switch to the tuned settings.' : 'Keep the original settings.'} ${found}`
 }
 
-export function tuningSentence(t: TuningResults): string {
-  if (t.picked_today) return `The app’s current settings (${settingsText(t.today)}) scored best of the ${t.grid.length} tried.`
-  return `Best of the ${t.grid.length} tried: ${settingsText(t.best)}. The app uses ${settingsText(t.today)}.`
+/** The conclusion about the adjustment for who is ahead; null for the newer seasons. */
+export function inPlaySentence(d: InPlayDecision | null): string {
+  if (!d) return 'These newer seasons don’t decide anything; only the exam does.'
+  const voters = d.voters.map((v) => FORECAST_NAMES[v]).join(' and ')
+  const failed = d.voters.filter((v) => !d.passed[v]).map((v) => FORECAST_NAMES[v])
+  return d.decision === 'turn_on'
+    ? `Turn on the adjustment. Voted: ${voters}. Both pass.`
+    : `Keep the adjustment off. Voted: ${voters}. ${failed.length > 1 ? 'Neither passes.' : `${failed[0]} doesn’t pass.`}`
+}
+
+/** The same settings, allowing for one of them having been typed in rounded. */
+export function sameSettings(a: ModelSettings, b: ModelSettings): boolean {
+  return Math.abs(a.half_life_days - b.half_life_days) < 1 && Math.abs(a.prior_sd - b.prior_sd) < 0.001
+}
+
+export function tuningSentence(t: TuningResults, app: ModelSettings): string {
+  const original = settingsText(t.today)
+  if (t.picked_today) {
+    const now = sameSettings(app, t.today) ? 'The app still uses them.' : `The app now uses ${settingsText(app)}.`
+    return `The original settings (${original}) scored best of the ${t.grid.length} tried. ${now}`
+  }
+  const now = sameSettings(app, t.today)
+    ? `The app still uses the original settings: ${original}.`
+    : sameSettings(app, t.best)
+      ? `The app now uses these. The original settings were ${original}.`
+      : `The app now uses ${settingsText(app)}. The original settings were ${original}.`
+  return `Best of the ${t.grid.length} tried: ${settingsText(t.best)}. ${now}`
 }
 
 export function edgeWarning(t: TuningResults): string | null {

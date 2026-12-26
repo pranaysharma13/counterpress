@@ -8,8 +8,8 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from app.core.backtest import LEARNING, TODAY, TUNING, run_history, run_market_goals, run_model, scored_matches
-from app.core.backtest_report import MODEL_TODAY, Pool, half_time_forecasts, report
+from app.core.backtest import BASELINE, LEARNING, TUNING, run_history, run_market_goals, run_model, scored_matches
+from app.core.backtest_report import MODEL_BASELINE, Pool, half_time_forecasts, report
 from app.core.in_play import DEFAULT_ADDED_TIME, LiveScore, goals_still_to_come
 from app.core.scoring import WeekBootstrap, week_of
 from app.core.second_half import (
@@ -28,14 +28,14 @@ from app.core.second_half import (
 from tests.fake_seasons import fake_league
 from tests.test_backtest import SMALL, SMALL_DAYS, make_pool, rewrite_from
 
-SOURCES = [MODEL_TODAY, "pinnacle"]
+SOURCES = [MODEL_BASELINE, "pinnacle"]
 
 
 def pool_of(matches, seasons):
     """Like make_pool, without the market average, which isn't used here."""
     scored = scored_matches(matches, seasons)
-    model = run_model(matches, seasons, TODAY)
-    return Pool(scored, run_history(matches, seasons), {MODEL_TODAY: model},
+    model = run_model(matches, seasons, BASELINE)
+    return Pool(scored, run_history(matches, seasons), {MODEL_BASELINE: model},
                 {"pinnacle": run_market_goals(scored, "pinnacle", model.rho)})
 
 
@@ -50,11 +50,11 @@ def pool():
 
 @pytest.mark.parametrize("leaders_score", [0.8, 1.0])
 def test_finds_how_much_leaders_slow_down(leaders_score):
-    # 4,680 matches, enough to tell 0.8 from 1 beyond doubt. One league of 40 teams, because the
-    # slow part is one fit per match date and a big league has many matches on each. (Its seasons
+    # 3,540 scored matches, enough to tell 0.8 from 1 beyond doubt. One season of 60 teams, because
+    # the slow part is one fit per match date and a big league has many matches on each. (Its seasons
     # last over a year, so they overlap. That's fine: only the dates matter.)
-    league = fake_league([LEARNING[1], *TUNING], 40, seed=1, leaders_score=leaders_score)
-    found = measure_second_half(pool_of(league.matches, TUNING), TUNING)
+    league = fake_league([LEARNING[1], TUNING[0]], 60, seed=1, leaders_score=leaders_score)
+    found = measure_second_half(pool_of(league.matches, TUNING[:1]), TUNING[:1])
     for source in SOURCES:
         rows = {r.group: r for r in found.sources[source].rows}
         for group in ("ahead by 1", "ahead by 2+"):
@@ -74,7 +74,7 @@ def test_finds_how_much_leaders_slow_down(leaders_score):
 
 @pytest.mark.parametrize("push_lasts", [False, True])
 def test_finds_whether_missing_wins_became_draws_or_defeats(push_lasts):
-    # 3,540 scored matches: one season of 60 teams, again to have many matches per fit. The push is
+    # 3,540 scored matches: one season of 60 teams, for the same reason. The push is
     # far stronger than a real one, so that the split doesn't depend on luck. Following the
     # exact chances through the half gives 57-78% draws if it stops and 0-50% if it lasts.
     league = fake_league([LEARNING[1], TUNING[0]], 60, seed=2, push=2.5, push_lasts=push_lasts)
@@ -93,12 +93,12 @@ def test_finds_whether_missing_wins_became_draws_or_defeats(push_lasts):
 # ---------------------------------------------------------------------------
 
 def test_predicted_goals_are_the_ones_the_app_expects_at_half_time(pool):
-    predicted = second_half_goals(pool.models[MODEL_TODAY], pool.history)
+    predicted = second_half_goals(pool.models[MODEL_BASELINE], pool.history)
     for i in range(0, len(pool.matches), 9):
         m = pool.matches[i]
         live = LiveScore(*m.half_time, "half_time", None, DEFAULT_ADDED_TIME, None)
         left = goals_still_to_come(live, pool.history.first_half_share[i])
-        run = pool.models[MODEL_TODAY]
+        run = pool.models[MODEL_BASELINE]
         assert predicted[i] == pytest.approx([run.lam[i] * left, run.mu[i] * left])
 
 
@@ -155,7 +155,7 @@ def test_ratio_of_ratios_without_enough_to_go_on():
 
 def test_leaders_before_and_after_the_adjustment(pool):
     found = measure_second_half(pool, TUNING)
-    for source, run in ((MODEL_TODAY, pool.models[MODEL_TODAY]), ("pinnacle", pool.goals["pinnacle"])):
+    for source, run in ((MODEL_BASELINE, pool.models[MODEL_BASELINE]), ("pinnacle", pool.goals["pinnacle"])):
         result = found.sources[source]
         ratio = {r.group: r.ratio.value for r in result.rows}
         given, adjusted, won = [], [], []
@@ -178,7 +178,7 @@ def test_leaders_before_and_after_the_adjustment(pool):
 
 def test_leads_agree_with_a_plain_loop(pool):
     found = measure_second_half(pool, TUNING)
-    for source, run in ((MODEL_TODAY, pool.models[MODEL_TODAY]), ("pinnacle", pool.goals["pinnacle"])):
+    for source, run in ((MODEL_BASELINE, pool.models[MODEL_BASELINE]), ("pinnacle", pool.goals["pinnacle"])):
         ratio = {r.group: r.ratio.value for r in found.sources[source].rows}
         seen = defaultdict(list)    # (lead, result) -> (given, adjusted, happened) per match
         for i, m in enumerate(pool.matches):
@@ -214,7 +214,7 @@ def test_leads_agree_with_a_plain_loop(pool):
 
 def test_level_matches_agree_with_a_plain_loop(pool):
     found = measure_second_half(pool, TUNING)
-    for source, run in ((MODEL_TODAY, pool.models[MODEL_TODAY]), ("pinnacle", pool.goals["pinnacle"])):
+    for source, run in ((MODEL_BASELINE, pool.models[MODEL_BASELINE]), ("pinnacle", pool.goals["pinnacle"])):
         predicted = second_half_goals(run, pool.history)
         seen = defaultdict(list)    # score -> (goals predicted, goals scored, draw given, drawn) per match
         for i, m in enumerate(pool.matches):
@@ -290,6 +290,6 @@ def test_a_group_nobody_was_in_is_left_unadjusted(pool):
 def test_later_results_never_change_the_predicted_second_half_goals(day):
     until = np.array([m.result.day <= day for m in scored_matches(SMALL, ["1920"])])
     before, after = (pool_of(ms, ["1920"]) for ms in (SMALL, rewrite_from(SMALL, day)))
-    for goals in (lambda p: p.models[MODEL_TODAY], lambda p: p.goals["pinnacle"]):
+    for goals in (lambda p: p.models[MODEL_BASELINE], lambda p: p.goals["pinnacle"]):
         np.testing.assert_array_equal(second_half_goals(goals(before), before.history)[until],
                                       second_half_goals(goals(after), after.history)[until])

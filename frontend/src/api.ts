@@ -502,6 +502,7 @@ export interface Interval {
   high: number | null
 }
 
+/** "today" in the names below means the original settings: what the app used when the backtest was built. */
 export type Forecast = 'naive' | 'model_today' | 'model_tuned' | 'pinnacle' | 'average'
 
 export interface Scoreboard {
@@ -575,7 +576,7 @@ export interface GridCell extends ModelSettings {
 export interface SettingsComparison {
   today_log_loss: number
   tuned_log_loss: number
-  log_loss: Interval // tuned minus app: below 0 = tuned is better
+  log_loss: Interval // tuned minus original: below 0 = tuned is better
   brier: Interval
   verdict: 'better' | 'worse' | 'no_clear_difference'
 }
@@ -603,8 +604,35 @@ export interface TuningResults {
   report: BacktestReport
 }
 
+/** Half-time forecasts without and with the adjustment for who is ahead, on the same matches. */
+export interface InPlayComparison {
+  count: number
+  dropped: Record<string, number>
+  rows: {
+    forecast: Forecast
+    log_loss_without: number
+    log_loss_with: number
+    log_loss: Interval // with minus without: below 0 = better with it
+    verdict: SettingsComparison['verdict']
+    leaders: {
+      count: number
+      won: Interval
+      without: { predicted: number; difference: Interval }
+      with: { predicted: number; difference: Interval }
+      closer: boolean // is the average chance closer to the share that won?
+    } | null // null = no team led at half-time
+  }[]
+}
+
+export interface InPlayDecision {
+  decision: 'turn_on' | 'keep_off'
+  voters: Forecast[] // all of them have to pass
+  passed: Partial<Record<Forecast, boolean>>
+}
+
 export interface ExamPart {
-  tuned_versus_today: TunedVersusToday | null // null = tuning picked today's settings
+  tuned_versus_today: TunedVersusToday | null // null = tuning picked the original settings
+  in_play?: InPlayComparison // missing in results from before the adjustment existed
   report: BacktestReport
 }
 
@@ -612,6 +640,7 @@ export interface ExamResults extends ExamPart {
   today: ModelSettings
   tuned: ModelSettings
   decision: 'switch' | 'keep' | null // on the exam seasons only; null = nothing to compare
+  in_play_decision?: InPlayDecision // on the exam seasons only
   extra: ExamPart | null
 }
 
@@ -627,4 +656,5 @@ export interface ModelLab {
   tuning: TuningResults | null
   exam: ExamResults | null
   exam_runs: ExamRun[]
+  app_settings: ModelSettings // what the app uses now
 }

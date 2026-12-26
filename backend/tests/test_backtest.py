@@ -12,10 +12,11 @@ from hypothesis import strategies as st
 
 from app.core import backtest
 from app.core.backtest import (
+    APP_SETTINGS,
+    BASELINE,
     EXAM,
     GRID,
     LEARNING,
-    TODAY,
     TUNING,
     BacktestMatch,
     Settings,
@@ -29,11 +30,13 @@ from app.core.backtest import (
     sources_for,
 )
 from app.core.backtest_report import (
-    MODEL_TODAY,
+    MODEL_BASELINE,
     MODEL_TUNED,
     Pool,
     check_season,
     decide,
+    decide_in_play,
+    in_play_comparison,
     pick_settings,
     report,
     tuned_versus_today,
@@ -51,11 +54,11 @@ SMALL_DAYS = sorted({m.result.day for m in SMALL if m.season == "1920"})
 
 
 def make_pool(matches, seasons, tuned=None):
-    models = {MODEL_TODAY: run_model(matches, seasons, TODAY)}
+    models = {MODEL_BASELINE: run_model(matches, seasons, BASELINE)}
     if tuned:
         models[MODEL_TUNED] = run_model(matches, seasons, tuned)
     scored = scored_matches(matches, seasons)
-    goals = {s: run_market_goals(scored, s, models[MODEL_TODAY].rho) for s in ("pinnacle", "average")}
+    goals = {s: run_market_goals(scored, s, models[MODEL_BASELINE].rho) for s in ("pinnacle", "average")}
     return Pool(scored, run_history(matches, seasons), models, goals)
 
 
@@ -89,7 +92,7 @@ def test_later_results_never_change_an_earlier_prediction(day):
     changed = rewrite_from(SMALL, day)
     # `day` itself is included: its matches must not see each other's results.
     until = np.array([m.result.day <= day for m in scored_matches(SMALL, ["1920"])])
-    for run in (lambda ms: run_model(ms, ["1920"], TODAY), lambda ms: run_history(ms, ["1920"])):
+    for run in (lambda ms: run_model(ms, ["1920"], BASELINE), lambda ms: run_history(ms, ["1920"])):
         before, after = run(SMALL), run(changed)
         for f in fields(before):
             if f.name == "half_time_naive":
@@ -112,13 +115,13 @@ def test_the_leakage_test_would_notice():
     day = SMALL_DAYS[3]
     later = np.array([m.result.day > day for m in scored_matches(SMALL, ["1920"])])
     changed = rewrite_from(SMALL, day)
-    assert not np.allclose(run_model(SMALL, ["1920"], TODAY).lam[later], run_model(changed, ["1920"], TODAY).lam[later])
+    assert not np.allclose(run_model(SMALL, ["1920"], BASELINE).lam[later], run_model(changed, ["1920"], BASELINE).lam[later])
     assert not np.allclose(run_history(SMALL, ["1920"]).naive[later], run_history(changed, ["1920"]).naive[later])
 
 
 def test_predictions_match_doing_it_by_hand_for_each_match():
     scored = scored_matches(SMALL, ["1920"])
-    model, history = run_model(SMALL, ["1920"], TODAY), run_history(SMALL, ["1920"])
+    model, history = run_model(SMALL, ["1920"], BASELINE), run_history(SMALL, ["1920"])
     for i in range(0, len(scored), 7):
         m = scored[i]
         earlier = sorted((x for x in SMALL if x.result.day < m.result.day),
@@ -146,7 +149,7 @@ def test_predictions_match_doing_it_by_hand_for_each_match():
 def test_a_new_team_is_predicted_as_average_and_counted():
     newcomer = next(m for m in scored_matches(SMALL, ["1920"]) if "Team 06" in (m.result.home, m.result.away))
     i = scored_matches(SMALL, ["1920"]).index(newcomer)
-    run, history = run_model(SMALL, ["1920"], TODAY), run_history(SMALL, ["1920"])
+    run, history = run_model(SMALL, ["1920"], BASELINE), run_history(SMALL, ["1920"])
     earlier = [m.result for m in SMALL if m.result.day < newcomer.result.day]
     fit = fit_goals_model(earlier, as_of=newcomer.result.day)
     assert "Team 06" not in fit.attack
@@ -165,7 +168,7 @@ def test_a_new_team_is_predicted_as_average_and_counted():
 
 def test_the_truth_beats_the_model_and_the_model_beats_the_naive_guess(league, pool):
     truth = np.array([league.truth[(m.result.day, m.result.home, m.result.away)] for m in pool.matches])
-    forecasts = truth, pool.models[MODEL_TODAY].table, pool.history.naive
+    forecasts = truth, pool.models[MODEL_BASELINE].table, pool.history.naive
 
     def in_order(scores):
         return scores[0] < scores[1] < scores[2]
@@ -181,7 +184,7 @@ def test_the_report_agrees_with_scoring_by_hand(pool):
     rows = {row["forecast"]: row for row in r["result"]["rows"]}
     assert list(rows) == ["naive", "model_today", "model_tuned", "pinnacle", "average"]
     expected = {
-        "naive": pool.history.naive[:, :3], "model_today": pool.models[MODEL_TODAY].table[:, :3],
+        "naive": pool.history.naive[:, :3], "model_today": pool.models[MODEL_BASELINE].table[:, :3],
         "pinnacle": np.array([m.price("pinnacle", "result").fair for m in pool.matches]),
     }
     loss = {k: log_losses(p, pool.outcomes).mean() for k, p in expected.items()}
@@ -300,27 +303,29 @@ def test_half_time_uses_the_second_half_only():
     assert half_time_forecast(lam, mu, (1, 0), 0.45, adjust=False)[0] == pytest.approx(home, abs=1e-6)
 
 
-def test_the_grid_holds_todays_settings_exactly_once():
-    assert len(GRID) == len(set(GRID)) == 25 and GRID.count(TODAY) == 1
+def test_the_grid_holds_the_original_settings_exactly_once():
+    # Written out in the backtest, so this also says that the app hasn't changed its own yet.
+    assert BASELINE == APP_SETTINGS == Settings(0.0065 / 3.5, 0.3)
+    assert len(GRID) == len(set(GRID)) == 25 and GRID.count(BASELINE) == 1
     assert sorted(round(s.half_life_days) for s in GRID[::5]) == [180, 270, 373, 550, 900]
 
 
 def test_pick_settings(pool):
-    today = pool.models[MODEL_TODAY]
+    today = pool.models[MODEL_BASELINE]
     outcomes = pool.outcomes
     sharper = today.table.copy()
     sharper[np.arange(len(outcomes)), outcomes] += 0.05
     sharper[:, :3] /= sharper[:, :3].sum(axis=1, keepdims=True)
     edge = GRID[0]
-    best, picked = pick_settings(pool.matches, {TODAY: today, edge: replace(today, table=sharper)})
+    best, picked = pick_settings(pool.matches, {BASELINE: today, edge: replace(today, table=sharper)})
     assert best == edge and picked["on_edge"] == ["half_life", "prior_sd"] and not picked["picked_today"]
     assert picked["count"] == len(pool.matches) and len(picked["grid"]) == 2
-    best, picked = pick_settings(pool.matches, {TODAY: today})
-    assert best == TODAY and picked["picked_today"] and picked["on_edge"] == []
+    best, picked = pick_settings(pool.matches, {BASELINE: today})
+    assert best == BASELINE and picked["picked_today"] and picked["on_edge"] == []
 
 
-def test_no_comparison_when_tuning_picked_todays_settings(pool):
-    only_today = replace(pool, models={MODEL_TODAY: pool.models[MODEL_TODAY]})
+def test_no_comparison_when_tuning_picked_the_original_settings(pool):
+    only_today = replace(pool, models={MODEL_BASELINE: pool.models[MODEL_BASELINE]})
     assert tuned_versus_today(only_today) is None
     assert len(report(only_today, TUNING)["confidence"]) == 1
 
@@ -349,9 +354,82 @@ def test_when_to_switch(result, over_under, expected):
     assert decide({"result": compared(result), "over_under": compared(over_under)}) == expected
 
 
+PASS = (True, UNCLEAR)
+ANSWERS = [PASS, (True, WORSE), (False, UNCLEAR), (False, WORSE)]
+
+
+def half_time_row(name, closer, ends):
+    return {"forecast": name, "leaders": {"closer": closer}, "log_loss": {"value": 0.0, "low": ends[0], "high": ends[1]}}
+
+
+@pytest.mark.parametrize("settings_decision, voter, other", [
+    ("switch", "model_tuned", "model_today"), ("keep", "model_today", "model_tuned"), (None, "model_today", None),
+])
+@pytest.mark.parametrize("goals_model", ANSWERS)
+@pytest.mark.parametrize("pinnacle", ANSWERS)
+def test_when_to_turn_the_adjustment_on(settings_decision, voter, other, goals_model, pinnacle):
+    rows = [half_time_row(voter, *goals_model), half_time_row("pinnacle", *pinnacle),
+            half_time_row("average", False, WORSE)]                    # shown, but never asked
+    if other:    # the other goals model always disagrees with the one that votes
+        rows.append(half_time_row(other, *(ANSWERS[-1] if goals_model == PASS else PASS)))
+    found = decide_in_play({"rows": rows}, settings_decision)
+    assert found["decision"] == ("turn_on" if goals_model == pinnacle == PASS else "keep_off")
+    assert found["voters"] == [voter, "pinnacle"]
+    assert found["passed"][voter] == (goals_model == PASS) and found["passed"]["pinnacle"] == (pinnacle == PASS)
+    if other:
+        assert found["passed"][other] != found["passed"][voter]
+
+
+def test_no_vote_without_numbers():
+    ok = [half_time_row(name, True, BETTER) for name in ("model_today", "pinnacle")]
+    assert decide_in_play({"rows": ok}, "keep")["decision"] == "turn_on"
+    assert decide_in_play({"rows": ok[:1]}, "keep")["decision"] == "keep_off"                      # no Pinnacle
+    assert decide_in_play({"rows": [ok[0], {**ok[1], "leaders": None}]}, "keep")["decision"] == "keep_off"
+    # Too few weeks for an interval: not proven worse, as with the settings.
+    assert decide_in_play({"rows": [ok[0], half_time_row("pinnacle", True, (None, None))]}, "keep")["decision"] == "turn_on"
+
+
+def test_in_play_comparison_agrees_with_a_plain_loop(pool):
+    broken = [replace(pool.matches[0], half_time=None), replace(pool.matches[1], prices={}), *pool.matches[2:]]
+    found = in_play_comparison(replace(pool, matches=broken), TUNING)
+    assert found["count"] == len(broken) - 2 and found["dropped"] == {"half_time_missing": 1, "pinnacle_missing": 1}
+    assert [r["forecast"] for r in found["rows"]] == ["model_today", "model_tuned", "pinnacle", "average"]
+    runs = {**pool.models, **pool.goals}
+    for row in found["rows"]:
+        run = runs[row["forecast"]]
+        losses, given, won = {False: [], True: []}, {False: [], True: []}, []
+        for i, m in list(enumerate(broken))[2:]:
+            h, a = m.half_time
+            if h != a:
+                won.append(m.outcome == (0 if h > a else 2))
+            for adjust in (False, True):
+                p = half_time_forecast(run.lam[i], run.mu[i], (h, a), pool.history.first_half_share[i], adjust=adjust)
+                losses[adjust].append(-math.log(p[m.outcome]))
+                if h != a:
+                    given[adjust].append(p[0 if h > a else 2])
+        assert row["log_loss_without"] == pytest.approx(np.mean(losses[False]))
+        assert row["log_loss_with"] == pytest.approx(np.mean(losses[True]))
+        assert row["log_loss"]["value"] == pytest.approx(np.mean(losses[True]) - np.mean(losses[False]))
+        leaders = row["leaders"]
+        assert (leaders["count"], leaders["won"]["value"]) == (len(won), pytest.approx(np.mean(won)))
+        off = {}
+        for key, adjust in (("without", False), ("with", True)):
+            assert leaders[key]["predicted"] == pytest.approx(np.mean(given[adjust]))
+            off[key] = abs(np.mean(given[adjust]) - np.mean(won))
+        assert leaders["closer"] == (off["with"] < off["without"])
+        assert leaders["with"]["predicted"] < leaders["without"]["predicted"]
+
+
+def test_in_play_comparison_without_matches_or_leaders(pool):
+    nothing = replace(pool, matches=[replace(m, half_time=None) for m in pool.matches])
+    assert in_play_comparison(nothing, TUNING)["rows"] == []
+    level = pool.select(np.array([m.half_time[0] == m.half_time[1] for m in pool.matches]))
+    assert all(r["leaders"] is None for r in in_play_comparison(level, TUNING)["rows"])
+
+
 def test_both_comparisons_agree_with_scoring_by_hand(pool):
     c = tuned_versus_today(pool)
-    today, tuned = (pool.models[name].table for name in (MODEL_TODAY, MODEL_TUNED))
+    today, tuned = (pool.models[name].table for name in (MODEL_BASELINE, MODEL_TUNED))
     for market, loss in {
         "result": lambda t: np.mean([-math.log(row[m.outcome]) for row, m in zip(t, pool.matches)]),
         "over_under": lambda t: np.mean([-math.log(row[3] if m.is_over else 1 - row[3]) for row, m in zip(t, pool.matches)]),
