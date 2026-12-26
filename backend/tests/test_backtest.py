@@ -297,7 +297,7 @@ def test_half_time_uses_the_second_half_only():
     lam, mu, left = 1.6, 1.2, 0.55
     pmf = lambda k, r: math.exp(-r) * r**k / math.factorial(k)  # noqa: E731
     home = sum(pmf(h, lam * left) * pmf(a, mu * left) for h in range(25) for a in range(25) if 1 + h > a)
-    assert half_time_forecast(lam, mu, (1, 0), 0.45)[0] == pytest.approx(home, abs=1e-6)
+    assert half_time_forecast(lam, mu, (1, 0), 0.45, adjust=False)[0] == pytest.approx(home, abs=1e-6)
 
 
 def test_the_grid_holds_todays_settings_exactly_once():

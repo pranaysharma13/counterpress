@@ -191,10 +191,10 @@ def _calibration(forecasts: Mapping[str, np.ndarray], columns: Mapping[str, int]
 
 
 def half_time_forecasts(
-    lam: np.ndarray, mu: np.ndarray, matches: Sequence[BacktestMatch], first_half_share: np.ndarray
+    lam: np.ndarray, mu: np.ndarray, matches: Sequence[BacktestMatch], first_half_share: np.ndarray, *, adjust: bool
 ) -> np.ndarray:
     return np.array([
-        half_time_forecast(a, b, m.half_time, s)
+        half_time_forecast(a, b, m.half_time, s, adjust=adjust)
         for a, b, m, s in zip(lam, mu, matches, first_half_share) if m.half_time is not None
     ]).reshape(-1, 3)
 
@@ -227,7 +227,8 @@ def _half_time(pool: Pool, sources: Sequence[Source]) -> dict[str, Any]:
     h = p.history
 
     def from_goals(lam: np.ndarray, mu: np.ndarray) -> np.ndarray:
-        return half_time_forecasts(lam, mu, p.matches, h.first_half_share)
+        # Never adjusted for who is ahead, so turning that on in the app can't change these numbers.
+        return half_time_forecasts(lam, mu, p.matches, h.first_half_share, adjust=False)
 
     forecasts = {
         NAIVE: h.half_time_naive,

@@ -62,11 +62,19 @@ export default function ProbabilityPanel({ block, onChanged }: Props) {
           <strong>What a live score can&apos;t tell the model:</strong>
           <ul>
             <li>After a red card, set the match to Off.</li>
-            <li>It may slightly overrate a team that&apos;s ahead.</li>
+            {!block.adjusted_for_lead && <li>It may slightly overrate a team that&apos;s ahead.</li>}
             <li>If VAR rules out a goal, correct the score. The final scores it removed come back.</li>
             <li>It covers 90 minutes plus added time, not extra time.</li>
           </ul>
         </div>
+      )}
+
+      {block.adjusted_for_lead && (
+        <p className="note">
+          <strong>In-play numbers are adjusted for who is ahead:</strong> teams that are behind usually score a little more
+          than normal, and level or leading teams a little less. This was measured at half-time only, so other minutes are
+          an assumption. Leading teams may still be somewhat overrated.
+        </p>
       )}
 
       <ul className="probability-list">
@@ -165,8 +173,8 @@ function MatchRow({ m, models, leagueName, onChanged }: MatchRowProps) {
           <div className="probability-goals">
             <span className="muted">{m.live ? 'Goals still to come' : 'Expected goals'}</span>
             <strong>
-              {(m.expected_home_goals * (m.live?.share_left ?? 1)).toFixed(2)} –{' '}
-              {(m.expected_away_goals * (m.live?.share_left ?? 1)).toFixed(2)}
+              {(m.expected_home_goals * (m.live?.share_left ?? 1) * (m.live?.home_multiplier ?? 1)).toFixed(2)} –{' '}
+              {(m.expected_away_goals * (m.live?.share_left ?? 1) * (m.live?.away_multiplier ?? 1)).toFixed(2)}
             </strong>
             {m.live && (
               <span className="muted">

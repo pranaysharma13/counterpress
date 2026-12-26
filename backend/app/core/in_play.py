@@ -14,8 +14,12 @@ half has more of them, so each half gets its own share (`first_half_share`, abou
     half-time:                      s = 1 - share
     second half, m on the clock:    s = (1 - share) * (45 + added - (m - 45)) / (45 + added)
 
-WHAT IT DOESN'T KNOW: red cards, injuries, or that a team in the lead tends to sit back. It
-covers 90 minutes plus added time, not extra time.
+WHO IS AHEAD. That gives both teams their normal scoring rate whatever the score. In past seasons
+trailing teams scored more than that after half-time, and level teams and leaders less. So there
+is an adjustment that multiplies each team's remaining goals by a number for its lead now
+(`lead_multipliers`). It is switched off (`ADJUST_FOR_LEAD`) until the backtest's exam approves it.
+
+WHAT IT DOESN'T KNOW: red cards or injuries. It covers 90 minutes plus added time, not extra time.
 
 FRESHNESS. The minute stays as entered: it doesn't tick, because a goal may have gone in since.
 So an entry gets old quickly. First it gets a warning, then it's too old to use.
@@ -28,7 +32,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 
@@ -46,6 +50,19 @@ MAX_ADDED_TIME = 30
 DEFAULT_FIRST_HALF_SHARE = 0.45
 # Below this many goals the measured share is mostly luck (give or take 2 points at 500).
 MIN_GOALS_FOR_SHARE = 500
+
+# The one switch for the adjustment. Turn it on only if the exam's conclusion is "turn on".
+ADJUST_FOR_LEAD = False
+
+# A team's lead now (-2 = behind by two or more) -> what its remaining goals are multiplied by.
+# These are actual / predicted second-half goals by half-time lead, measured by
+# `python -m scripts.backtest second-half` on 2019/20-2021/22 in five leagues, with the expected
+# goals taken from Pinnacle's closing odds. Changing them after an exam run is refused.
+LEAD_MULTIPLIERS = {-2: 1.13, -1: 1.08, 0: 0.94, 1: 0.91, 2: 0.96}
+# They were measured at half-time only. Before that they are phased in along a straight line that
+# reaches full effect at this minute, the end of the first half: a goal in the 5th minute says
+# less about who will push and who will sit back.
+FULL_EFFECT_MINUTE = HALF + FIRST_HALF_ADDED
 
 WARN_AFTER = timedelta(minutes=3)
 HIDE_AFTER = timedelta(minutes=10)
@@ -127,8 +144,46 @@ def measure_first_half_share(matches: Iterable[MatchResult]) -> float | None:
     return first / total if total >= MIN_GOALS_FOR_SHARE else None
 
 
+# ---------------------------------------------------------------------------
+# Who is ahead
+# ---------------------------------------------------------------------------
+
+def lead_multipliers(live: LiveScore, adjust: bool) -> tuple[float, float]:
+    """What the (home, away) remaining goals are multiplied by. Exactly 1 without the adjustment.
+
+    `adjust` has no default, here or in `in_play_score_matrix`: the app passes ADJUST_FOR_LEAD,
+    while the backtest compares both, so its results can't depend on the app's switch.
+    """
+    if not adjust:
+        return 1.0, 1.0
+    progress = 1.0
+    if live.phase == "first_half":
+        assert live.minute is not None  # check_minute
+        progress = min(1.0, live.minute / FULL_EFFECT_MINUTE)
+    lead = live.home_goals - live.away_goals
+
+    def multiplier(own_lead: int) -> float:
+        full = LEAD_MULTIPLIERS[max(min(LEAD_MULTIPLIERS), min(max(LEAD_MULTIPLIERS), own_lead))]
+        return 1 + (full - 1) * progress
+
+    return multiplier(lead), multiplier(-lead)
+
+
+def adjustment_settings() -> dict[str, Any]:
+    """Everything the adjustment consists of, as JSON, for the exam's lock. Not the switch:
+    turning it on doesn't change what the exam measured."""
+    return {
+        "multipliers": {str(lead): m for lead, m in LEAD_MULTIPLIERS.items()},
+        "phase_in": {"shape": "linear", "from_minute": 0, "full_effect_minute": FULL_EFFECT_MINUTE},
+    }
+
+
+# ---------------------------------------------------------------------------
+# The table
+# ---------------------------------------------------------------------------
+
 def in_play_score_matrix(
-    lam: float, mu: float, live: LiveScore, share_left: float, max_goals: int = MAX_GOALS
+    lam: float, mu: float, live: LiveScore, share_left: float, *, adjust: bool, max_goals: int = MAX_GOALS
 ) -> ScoreMatrix:
     """The probability of every FINAL score, given the score now.
 
@@ -138,7 +193,8 @@ def in_play_score_matrix(
     """
     # At most this many more goals fit in the table, for either team.
     room = max(1, max_goals - min(live.score))
-    more = score_matrix(lam * share_left, mu * share_left, rho=0.0, max_goals=room)
+    home, away = lead_multipliers(live, adjust)
+    more = score_matrix(lam * share_left * home, mu * share_left * away, rho=0.0, max_goals=room)
     # score_matrix rescales to sum to 1; undo that to know the true probabilities.
     more_probs = more.probs * (1 - more.tail_mass)
 

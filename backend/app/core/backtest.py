@@ -286,11 +286,14 @@ def share_left_at_half_time(first_half_share: float) -> float:
     return goals_still_to_come(_at_half_time((0, 0)), first_half_share)
 
 
-def half_time_forecast(lam: float, mu: float, half_time: tuple[int, int], first_half_share: float) -> np.ndarray:
-    """[home, draw, away] at full time, with the same code the app uses for a live match."""
+def half_time_forecast(
+    lam: float, mu: float, half_time: tuple[int, int], first_half_share: float, *, adjust: bool
+) -> np.ndarray:
+    """[home, draw, away] at full time, with the same code the app uses for a live match, with or
+    without its adjustment for who is ahead."""
     live = _at_half_time(half_time)
     left = goals_still_to_come(live, first_half_share)
-    return table_probabilities(in_play_score_matrix(lam, mu, live, left).probs, None)
+    return table_probabilities(in_play_score_matrix(lam, mu, live, left, adjust=adjust).probs, None)
 
 
 @dataclass(frozen=True)

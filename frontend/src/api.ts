@@ -184,6 +184,8 @@ export interface LiveScore {
   hide_after_minutes: number
   first_half_share: number
   share_left: number // share of the match's goals usually still to come
+  home_multiplier: number // on the goals still to come, for who is ahead; 1 = no adjustment
+  away_multiplier: number
 }
 
 export type SourceChoice = 'auto' | 'market' | 'model' | 'off'
@@ -233,6 +235,7 @@ export interface ProbabilityBlock {
   events: EventProbability[]
   scenario_probabilities: number[] | null // same order as the scenarios
   in_play: boolean // at least one match uses a live score
+  adjusted_for_lead: boolean // ... and its numbers are adjusted for who is ahead
   refresh_in_seconds: number | null // ask again then: a score gets too old, or a match kicks off
 }
 

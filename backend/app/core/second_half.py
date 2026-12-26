@@ -1,8 +1,9 @@
 """Do teams score as much after half-time as the in-play code assumes?
 
-in_play.py gives both teams their normal scoring rate for the rest of the match, whatever the
-score. If teams in the lead really sit back, it overrates them. This module measures that. It
-changes nothing: no probability in the app depends on it.
+Without its adjustment, in_play.py gives both teams their normal scoring rate for the rest of the
+match, whatever the score. If teams in the lead really sit back, that overrates them. This module
+measures it, always WITHOUT the adjustment, whose multipliers came from here. (The "adjusted"
+numbers below use ratios measured on the spot instead.)
 
 For every match, the predicted second-half goals of a team are its pre-match expected goals times
 the share still to come at half-time, exactly as the app has them. Each team is then put in a
@@ -226,8 +227,8 @@ def measure_second_half(pool: Pool, seasons: Sequence[str]) -> SecondHalf:
         rows = group_rows(p.matches, predicted)
         # Multiplying the pre-match goals multiplies the goals still to come by the same number.
         factors = group_factors(states, rows)
-        given = half_time_forecasts(run.lam, run.mu, p.matches, share)
-        adjusted = half_time_forecasts(run.lam * factors[:, 0], run.mu * factors[:, 1], p.matches, share)
+        given = half_time_forecasts(run.lam, run.mu, p.matches, share, adjust=False)
+        adjusted = half_time_forecasts(run.lam * factors[:, 0], run.mu * factors[:, 1], p.matches, share, adjust=False)
         leaders, leaders_adjusted = leader_rows(p.matches, {"given": given, "adjusted": adjusted}) or ({}, {})
         sources[name] = SourceResult(
             rows,

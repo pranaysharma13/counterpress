@@ -166,8 +166,8 @@ def test_leaders_before_and_after_the_adjustment(pool):
             leader = 0 if h > a else 2
             home, away = (ratio[GROUPS[max(-2, min(2, lead))]] for lead in (h - a, a - h))
             one, share = pool.matches[i:i + 1], pool.history.first_half_share[i:i + 1]
-            given.append(half_time_forecasts(run.lam[i:i + 1], run.mu[i:i + 1], one, share)[0, leader])
-            adjusted.append(half_time_forecasts(run.lam[i:i + 1] * home, run.mu[i:i + 1] * away, one, share)[0, leader])
+            given.append(half_time_forecasts(run.lam[i:i + 1], run.mu[i:i + 1], one, share, adjust=False)[0, leader])
+            adjusted.append(half_time_forecasts(run.lam[i:i + 1] * home, run.mu[i:i + 1] * away, one, share, adjust=False)[0, leader])
             won.append(m.outcome == leader)
         for row, chances in ((result.leaders, given), (result.leaders_adjusted, adjusted)):
             assert row["count"] == len(won) and row["won"]["value"] == pytest.approx(np.mean(won))
@@ -187,8 +187,8 @@ def test_leads_agree_with_a_plain_loop(pool):
                 continue
             home, away = (ratio[GROUPS[max(-2, min(2, lead))]] for lead in (h - a, a - h))
             one, share = pool.matches[i:i + 1], pool.history.first_half_share[i:i + 1]
-            given = half_time_forecasts(run.lam[i:i + 1], run.mu[i:i + 1], one, share)[0]
-            adjusted = half_time_forecasts(run.lam[i:i + 1] * home, run.mu[i:i + 1] * away, one, share)[0]
+            given = half_time_forecasts(run.lam[i:i + 1], run.mu[i:i + 1], one, share, adjust=False)[0]
+            adjusted = half_time_forecasts(run.lam[i:i + 1] * home, run.mu[i:i + 1] * away, one, share, adjust=False)[0]
             margin = m.result.home_goals - m.result.away_goals
             if a > h:    # turn it round, so the team that led always comes first
                 given, adjusted, margin = given[::-1], adjusted[::-1], -margin
@@ -222,7 +222,7 @@ def test_level_matches_agree_with_a_plain_loop(pool):
             if h != a:
                 continue
             chance = half_time_forecasts(run.lam[i:i + 1], run.mu[i:i + 1], pool.matches[i:i + 1],
-                                         pool.history.first_half_share[i:i + 1])[0, 1]
+                                         pool.history.first_half_share[i:i + 1], adjust=False)[0, 1]
             for score in ("0-0" if h == 0 else "1-1 or higher", ALL_LEVEL):
                 seen[score].append((sum(predicted[i]), m.result.home_goals + m.result.away_goals - h - a,
                                     chance, m.result.home_goals == m.result.away_goals))
