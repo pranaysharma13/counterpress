@@ -109,7 +109,7 @@ Goals are spread evenly within each half, with the first half counted as 45 + 3 
 
 For example, with $\lambda = 1.6$, $\mu = 1.2$ and a share of 45%, a team leading 1-0 at home after 60 minutes has $s = 0.385$ and wins 77.3% of the time before the adjustment below, and 74.6% with it.
 
-**Adjusting for who is ahead.** Teams that trail score a little more than their normal rate after half-time, and level and leading teams a little less. So each team's remaining goals, $\lambda s$ or $\mu s$, are multiplied by a number for its lead now: behind by 2+, behind by 1, level, ahead by 1 or ahead by 2+. The five numbers are actual divided by expected second-half goals, measured on the tuning seasons, and are listed in `app/core/in_play.py`. In the first half the effect is phased in along a straight line, from none at kick-off to all of it at the end of the half. It was measured and tested at half-time only, so every other minute is an assumption. It's switched on (`ADJUST_FOR_LEAD = True`) because it passed the backtest's exam, and the pages say so next to the in-play numbers. Pre-match numbers never use it.
+**Adjusting for who is ahead.** Teams that trail score a little more than their normal rate after half-time, and level and leading teams a little less. So each team's remaining goals, $\lambda s$ or $\mu s$, are multiplied by a number for its lead now: behind by 2+, behind by 1, level, ahead by 1 or ahead by 2+. The five numbers are actual divided by expected second-half goals, measured on the tuning seasons, and are listed in `app/core/in_play.py`. In the first half the effect is phased in along a straight line, from none at kick-off to all of it at the end of the half. It was measured and tested at half-time only, so every other minute is an assumption. It's switched on (`ADJUST_FOR_LEAD = True`) because it passed the backtest's exam (see [Results](#results)), and the pages say so next to the in-play numbers. Pre-match numbers never use it.
 
 **Limits**
 - It knows the score and the clock, nothing else. After a red card, set the match to Off.
@@ -144,6 +144,44 @@ The backtest walks forward through past seasons. For each match date it fits the
 - The app's prior SD and 20-match limit were informed by a trial fit on all the files, including the exam seasons. No predictions were scored then, but the exam isn't perfectly untouched.
 - The tuning seasons include matches played in empty stadiums.
 - It measures probabilities. It doesn't simulate betting profits.
+
+### Results
+
+The exam was run once, on 2022/23 to 2024/25 in five leagues. These are overall scores. Brackets are 95% intervals.
+
+**The goals model beats a naive guess, but not the closing odds.**
+
+| Log loss (lower is better) | Match result | Over/under 2.5 |
+|---|---|---|
+| Naive guess | 1.0726 | 0.6888 |
+| **Goals model** (original settings) | 0.9865 | 0.6763 |
+| Pinnacle, closing | 0.9628 | 0.6667 |
+| Market average, closing | 0.9634 | 0.6665 |
+| Share of the gap to Pinnacle closed by the goals model | 78% (75% to 82%) | 56% (39% to 71%) |
+| Matches | 5,330 | 5,277 |
+
+On both markets, the 95% interval of the model's difference from the guess, and from the odds, leaves out zero. Over/under uses 53 fewer matches because Pinnacle's odds were missing or unreadable.
+
+**The original settings stay.** The tuned settings were better on match results but worse on over/under, so they failed part (b) of the rule. Both differences are tiny, but each whole interval is on one side of zero, which is what the rule looks at. On 5,330 matches, as tuned minus original (below zero favours the tuned settings):
+
+| | Difference in log loss | |
+|---|---|---|
+| Match result | −0.0012 (−0.0021 to −0.0002) | better |
+| Over/under 2.5 | +0.0007 (+0.0001 to +0.0013) | worse |
+
+**The in-play adjustment is switched on.** It passed for both forecasts that voted. Half-time forecasts of the full-time result, on 5,329 matches:
+
+| Pre-match goals from | Log loss without | Log loss with | Difference | Leaders' chance without | Leaders' chance with | Still too high by, in points |
+|---|---|---|---|---|---|---|
+| Goals model | 0.8205 | 0.8172 | −0.0032 (−0.0051 to −0.0014) | 77.4% | 74.4% | +1.5 (−0.1 to +3.1) |
+| Pinnacle, closing | 0.8091 | 0.8049 | −0.0042 (−0.0061 to −0.0023) | 78.0% | 75.2% | +2.3 (+0.7 to +3.9) |
+
+"Leaders" are the teams ahead at half-time in 3,197 of those matches. They won 72.9% of them (71.4% to 74.5%).
+
+**What these results don't show**
+- **Leading teams are still somewhat overrated**, even with the adjustment. With Pinnacle's odds the remaining error is clearly above zero. With the goals model its interval just includes zero.
+- **Only half-time was tested.** At any other minute the adjustment is an assumption.
+- **These seasons are now used up.** Changing the model because of these numbers and scoring it on the same seasons again would be tuning on the exam. A fair test of the next change needs matches that haven't been looked at yet.
 
 ## Tech stack
 
