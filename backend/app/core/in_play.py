@@ -15,9 +15,11 @@ half has more of them, so each half gets its own share (`first_half_share`, abou
     second half, m on the clock:    s = (1 - share) * (45 + added - (m - 45)) / (45 + added)
 
 WHO IS AHEAD. That gives both teams their normal scoring rate whatever the score. In past seasons
-trailing teams scored more than that after half-time, and level teams and leaders less. So there
-is an adjustment that multiplies each team's remaining goals by a number for its lead now
-(`lead_multipliers`). It is switched off (`ADJUST_FOR_LEAD`) until the backtest's exam approves it.
+trailing teams scored more than that after half-time, and level teams and leaders less. So an
+adjustment multiplies each team's remaining goals by a number for its lead now
+(`lead_multipliers`). It is switched on (`ADJUST_FOR_LEAD`), because it passed the backtest's exam
+under a rule fixed beforehand. The exam tested it at half-time only: other minutes are an
+assumption, and leading teams may still be somewhat overrated.
 
 WHAT IT DOESN'T KNOW: red cards or injuries. It covers 90 minutes plus added time, not extra time.
 
@@ -51,8 +53,9 @@ DEFAULT_FIRST_HALF_SHARE = 0.45
 # Below this many goals the measured share is mostly luck (give or take 2 points at 500).
 MIN_GOALS_FOR_SHARE = 500
 
-# The one switch for the adjustment. Turn it on only if the exam's conclusion is "turn on".
-ADJUST_FOR_LEAD = False
+# The one switch for the adjustment, for both sources. On since the exam's conclusion was "turn on"
+# (see Results in the README). The backtest never reads it.
+ADJUST_FOR_LEAD = True
 
 # A team's lead now (-2 = behind by two or more) -> what its remaining goals are multiplied by.
 # These are actual / predicted second-half goals by half-time lead, measured by
@@ -171,7 +174,7 @@ def lead_multipliers(live: LiveScore, adjust: bool) -> tuple[float, float]:
 
 def adjustment_settings() -> dict[str, Any]:
     """Everything the adjustment consists of, as JSON, for the exam's lock. Not the switch:
-    turning it on doesn't change what the exam measured."""
+    turning it on or off doesn't change what the exam measured."""
     return {
         "multipliers": {str(lead): m for lead, m in LEAD_MULTIPLIERS.items()},
         "phase_in": {"shape": "linear", "from_minute": 0, "full_effect_minute": FULL_EFFECT_MINUTE},

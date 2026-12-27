@@ -24,7 +24,7 @@
   - If any match has no source, the page names it and hides every probability number.
 - **In-play**: once a match has kicked off, enter the current score and minute on the Exposure or Hedge page.
   - Final scores below the current one are left out everywhere: worst and best case, the scenario table and the hedge optimizer.
-  - The probabilities become the chances from here: the goals still to come, given the time left.
+  - The probabilities become the chances from here: the goals still to come, given the time left and who is ahead.
   - An entry gets old quickly, so the page warns after 3 minutes and hides the probabilities after 10 (after 5 for an entry from the 75th minute on; 15 and 20 at half-time). It updates itself when that happens.
 - **Markets** (optional, needs a free OddsPapi key): today's pre-match prices for a match you've bet on.
   - Link your match to an OddsPapi fixture, pick the bookmakers you can bet at, then fetch odds on click.
@@ -107,13 +107,13 @@ $$\text{final home goals} = \text{now} + \text{Poisson}(\lambda s), \qquad \text
 
 Goals are spread evenly within each half, with the first half counted as 45 + 3 minutes and the second as 45 plus the added time you expect. The second half gets more goals than the first: the first half's share is measured per league from the half-time scores when the model is fitted, with 45% as the fallback. That's also why you enter the half as well as the minute: 45+2 and the 47th minute are different moments. $\rho$ is 0 here, because it corrects whole matches counted from 0-0.
 
-For example, with $\lambda = 1.6$, $\mu = 1.2$ and a share of 45%, a team leading 1-0 at home after 60 minutes has $s = 0.385$ and wins 77.3% of the time.
+For example, with $\lambda = 1.6$, $\mu = 1.2$ and a share of 45%, a team leading 1-0 at home after 60 minutes has $s = 0.385$ and wins 77.3% of the time before the adjustment below, and 74.6% with it.
 
-**Adjusting for who is ahead (off for now).** Teams that trail score a little more than their normal rate after half-time, and level and leading teams a little less. An optional adjustment multiplies each team's remaining goals by a number for its lead now: behind by 2+, behind by 1, level, ahead by 1 or ahead by 2+. The five numbers are actual divided by expected second-half goals, measured on the tuning seasons, and are listed in `app/core/in_play.py`. In the first half the effect is phased in along a straight line, from none at kick-off to all of it at the end of the half. It was measured at half-time only, so every other minute is an assumption. It stays off (`ADJUST_FOR_LEAD = False`) until the backtest's exam approves it. While it's off, no number in the app changes. When it's on, the pages say so.
+**Adjusting for who is ahead.** Teams that trail score a little more than their normal rate after half-time, and level and leading teams a little less. So each team's remaining goals, $\lambda s$ or $\mu s$, are multiplied by a number for its lead now: behind by 2+, behind by 1, level, ahead by 1 or ahead by 2+. The five numbers are actual divided by expected second-half goals, measured on the tuning seasons, and are listed in `app/core/in_play.py`. In the first half the effect is phased in along a straight line, from none at kick-off to all of it at the end of the half. It was measured and tested at half-time only, so every other minute is an assumption. It's switched on (`ADJUST_FOR_LEAD = True`) because it passed the backtest's exam (see [Results](#results)), and the pages say so next to the in-play numbers. Pre-match numbers never use it.
 
 **Limits**
 - It knows the score and the clock, nothing else. After a red card, set the match to Off.
-- It may slightly overrate a team that's ahead.
+- Even with the adjustment, leading teams may still be somewhat overrated.
 - It covers 90 minutes plus added time, not extra time.
 - The minute doesn't tick on by itself, because a goal may have gone in since you entered it.
 - Only odds fetched before kick-off are used, and none are fetched after it. If the kick-off is moved to a later time, a live score you entered is ignored.
@@ -137,13 +137,52 @@ The backtest walks forward through past seasons. For each match date it fits the
 - **Intervals redraw whole weeks**, not single matches, because matches in the same week aren't independent.
 - **Pinnacle's closing odds are used up to 2024/25 only.** Football-Data.co.uk reports that Pinnacle's odds in their files have been out of date since July 2025. Newer seasons are compared with the market average.
 
-**Do leading teams score less after half-time?** Without its adjustment, the in-play code gives both teams their normal scoring rate whatever the score. `second-half` measures whether that holds. It groups each team by its own half-time state (behind by 2+, behind by 1, level, ahead by 1, ahead by 2+) and divides the goals scored after half-time by the goals the app expects. It does this twice on the same matches, starting from the goals model and from Pinnacle's closing odds, so an error in the team ratings can be told apart from an error in the in-play step. "Level" isn't a clean control: if leaders slow down, the measured first-half share rises and every prediction drops, which pushes "level" above 1. So each group is also compared with level, where that cancels out, and an "all teams" row checks the share itself. Two more tables show what became of the half-time leads (win, draw or defeat, against the chances given) and how 0-0 differs from 1-1 or higher among level matches. If trailing teams push only until they equalise, most of the leaders' missing wins become draws; if they push for the whole half, most become defeats. It always measures the unadjusted code. The adjustment's multipliers are the ratios it found with Pinnacle's odds.
+**Do leading teams score less after half-time?** Without its adjustment, the in-play code gives both teams their normal scoring rate whatever the score. `second-half` measures whether that holds. It groups each team by its own half-time state (behind by 2+, behind by 1, level, ahead by 1, ahead by 2+) and divides the goals scored after half-time by the goals expected without the adjustment. It does this twice on the same matches, starting from the goals model and from Pinnacle's closing odds, so an error in the team ratings can be told apart from an error in the in-play step. "Level" isn't a clean control: if leaders slow down, the measured first-half share rises and every prediction drops, which pushes "level" above 1. So each group is also compared with level, where that cancels out, and an "all teams" row checks the share itself. Two more tables show what became of the half-time leads (win, draw or defeat, against the chances given) and how 0-0 differs from 1-1 or higher among level matches. If trailing teams push only until they equalise, most of the leaders' missing wins become draws; if they push for the whole half, most become defeats. It always measures the unadjusted code. The adjustment's multipliers are the ratios it found with Pinnacle's odds.
 
 **Limits**
 - The backtest refits before every match date. The app is only as current as your last import and refit, so real use will be a little worse.
 - The app's prior SD and 20-match limit were informed by a trial fit on all the files, including the exam seasons. No predictions were scored then, but the exam isn't perfectly untouched.
 - The tuning seasons include matches played in empty stadiums.
 - It measures probabilities. It doesn't simulate betting profits.
+
+### Results
+
+The exam was run once, on 2022/23 to 2024/25 in five leagues. These are overall scores. Brackets are 95% intervals.
+
+**The goals model beats a naive guess, but not the closing odds.**
+
+| Log loss (lower is better) | Match result | Over/under 2.5 |
+|---|---|---|
+| Naive guess | 1.0726 | 0.6888 |
+| **Goals model** (original settings) | 0.9865 | 0.6763 |
+| Pinnacle, closing | 0.9628 | 0.6667 |
+| Market average, closing | 0.9634 | 0.6665 |
+| Share of the gap to Pinnacle closed by the goals model | 78% (75% to 82%) | 56% (39% to 71%) |
+| Matches | 5,330 | 5,277 |
+
+On both markets, the 95% interval of the model's difference from the guess, and from the odds, leaves out zero. Over/under uses 53 fewer matches because Pinnacle's odds were missing or unreadable.
+
+**The original settings stay.** The tuned settings were better on match results but worse on over/under, so they failed part (b) of the rule. Both differences are tiny, but each whole interval is on one side of zero, which is what the rule looks at. On 5,330 matches, as tuned minus original (below zero favours the tuned settings):
+
+| | Difference in log loss | |
+|---|---|---|
+| Match result | −0.0012 (−0.0021 to −0.0002) | better |
+| Over/under 2.5 | +0.0007 (+0.0001 to +0.0013) | worse |
+
+**The in-play adjustment is switched on.** It passed for both forecasts that voted. Half-time forecasts of the full-time result, on 5,329 matches:
+
+| Pre-match goals from | Log loss without | Log loss with | Difference | Leaders' chance without | Leaders' chance with | Still too high by, in points |
+|---|---|---|---|---|---|---|
+| Goals model | 0.8205 | 0.8172 | −0.0032 (−0.0051 to −0.0014) | 77.4% | 74.4% | +1.5 (−0.1 to +3.1) |
+| Pinnacle, closing | 0.8091 | 0.8049 | −0.0042 (−0.0061 to −0.0023) | 78.0% | 75.2% | +2.3 (+0.7 to +3.9) |
+
+"Leaders" are the teams ahead at half-time in 3,197 of those matches. They won 72.9% of them (71.4% to 74.5%).
+
+**What these results don't show**
+- **Leading teams may still be somewhat overrated**, even with the adjustment. With Pinnacle's odds the remaining error is clearly above zero. With the goals model its interval just includes zero.
+- **Only half-time was tested.** At any other minute the adjustment is an assumption.
+- **These seasons are now used up.** Changing the model because of these numbers and scoring it on the same seasons again would be tuning on the exam. A fair test of the next change needs matches that haven't been looked at yet.
+- **The exam isn't perfectly untouched.** The original prior SD and the 20-match limit were informed by a trial fit on all the files, including the exam seasons. No predictions were scored then.
 
 ## Tech stack
 

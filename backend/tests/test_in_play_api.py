@@ -107,8 +107,10 @@ def test_worst_case_comes_back_after_a_correction(client, models):
     assert exposure(client)["worst_case"] == -20    # both can lose again
 
 
-def test_everything_equals_a_brute_force_over_the_final_scores_left(client, models):
-    """One match in play, one not, and an event, using only the rates the API reports."""
+@pytest.mark.parametrize("score, multipliers", [((1, 1), (0.94, 0.94)), ((1, 0), (0.91, 1.08)), ((0, 2), (1.13, 0.96))])
+def test_everything_equals_a_brute_force_over_the_final_scores_left(client, models, score, multipliers):
+    """One match in play, one not, and an event, using only the rates the API reports. The
+    adjustment for who is ahead is written out by hand, not read from the app."""
     a = live_match(client)
     b = add_match(client, "Greens", "Golds", "2026-12-15")
     ok(client.put(f"/api/matches/{b['id']}/probability-settings",
@@ -116,7 +118,8 @@ def test_everything_equals_a_brute_force_over_the_final_scores_left(client, mode
     add_bet(client, [leg(a["id"], market="handicap", selection="away", line=0.75, odds="1.9", fmt="decimal"),
                      leg(b["id"], market="btts", selection="yes", odds="1.9", fmt="decimal")], stake=10)
     add_bet(client, [leg(a["id"], market="custom", selection="no", odds="1.5", fmt="decimal", description="Red card")], stake=8)
-    enter(client, a["id"], 1, 1, minute=60)
+    home, away = score
+    enter(client, a["id"], home, away, minute=60)
     data = exposure(client)
     p = data["probability"]
     [pa, pb] = p["matches"]
@@ -124,14 +127,14 @@ def test_everything_equals_a_brute_force_over_the_final_scores_left(client, mode
     from app.data.goal_fits import stored_models
     rho = stored_models(next(app.dependency_overrides[get_db]()))["E0"].model.rho
     s = pa["live"]["share_left"]
-    more = score_matrix(pa["expected_home_goals"] * s, pa["expected_away_goals"] * s, 0.0, max_goals=9).probs
+    more = score_matrix(pa["expected_home_goals"] * s * multipliers[0], pa["expected_away_goals"] * s * multipliers[1], 0.0).probs
     other = score_matrix(pb["expected_home_goals"], pb["expected_away_goals"], rho).probs
 
     totals: dict[float, float] = {}
-    for x, y, h2, a2, card in itertools.product(range(10), range(10), range(11), range(11), (True, False)):
-        margin = (1 + y) - (1 + x)                    # away minus home; +0.75 is half +0.5, half +1
+    for x, y, h2, a2, card in itertools.product(range(11 - home), range(11 - away), range(11), range(11), (True, False)):
+        margin = (away + y) - (home + x)              # away minus home; +0.75 is half +0.5, half +1
         returned = sum(1.9 if margin + line > 0 else 1.0 if margin + line == 0 else 0.0 for line in (0.5, 1.0)) / 2
-        profit = (15 if x > y else -10) + (10 * returned * (1.9 if h2 and a2 else 0) - 10) + (-8 if card else 4)
+        profit = (15 if margin < 0 else -10) + (10 * returned * (1.9 if h2 and a2 else 0) - 10) + (-8 if card else 4)
         chance = more[x, y] * other[h2, a2] * 0.5
         totals[round(profit, 2)] = totals.get(round(profit, 2), 0) + chance
 
@@ -355,10 +358,11 @@ def test_one_switch_adjusts_every_in_play_number(client, clock, models, fake, mo
         hedge = optimize(client, mode="protect", budget=5, candidates=[candidate(m["id"], selection="away", odds="4.0")])
         return exposure(client), hedge["probability"]
 
-    pre_match = numbers()
-    monkeypatch.setattr(match_probabilities, "ADJUST_FOR_LEAD", True)
-    after = numbers()
-    assert after == pre_match and after[0]["probability"]["adjusted_for_lead"] is False    # nothing pre-match changes
+    pre_match = numbers()                          # as the app is: switched on
+    with monkeypatch.context() as m_off:
+        m_off.setattr(match_probabilities, "ADJUST_FOR_LEAD", False)
+        assert numbers() == pre_match              # nothing pre-match depends on it
+    assert pre_match[0]["probability"]["adjusted_for_lead"] is False
 
     clock.now = KICKOFF + timedelta(minutes=70)
     enter(client, m["id"], 1, 0, minute=60)
