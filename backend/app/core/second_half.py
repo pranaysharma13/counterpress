@@ -1,4 +1,4 @@
-"""Do teams score as much after half-time as the in-play code assumes?
+"""Do teams score as much after half-time as the in-play code assumes without its adjustment?
 
 Without its adjustment, in_play.py gives both teams their normal scoring rate for the rest of the
 match, whatever the score. If teams in the lead really sit back, that overrates them. This module
@@ -6,8 +6,9 @@ measures it, always WITHOUT the adjustment, whose multipliers came from here. (T
 numbers below use ratios measured on the spot instead.)
 
 For every match, the predicted second-half goals of a team are its pre-match expected goals times
-the share still to come at half-time, exactly as the app has them. Each team is then put in a
-group by its OWN half-time state, and each group's actual goals are divided by its predicted ones.
+the share still to come at half-time, as the app has them before adjusting. Each team is then put
+in a group by its OWN half-time state, and each group's actual goals are divided by its predicted
+ones.
 
 HOW TO READ THE RATIOS
   all teams   The check on the first-half share and the overall number of goals. Should be about 1.
@@ -18,9 +19,9 @@ HOW TO READ THE RATIOS
   with level  cancels out, so in that same simulation this did find 0.8.
 
 WHAT BECAME OF THE LEADS
-If leaders win less often than the app says, the missing wins became draws or defeats, and which
-one says something about why. Take a one-goal lead. If the trailing team pushes only until it
-equalises, about two thirds of the missing wins become draws; the rest become defeats, because an
+If leaders win less often than the chance they were given, the missing wins became draws or
+defeats, and which one says something about why. Take a one-goal lead. If the trailing team pushes
+only until it equalises, about two thirds of the missing wins become draws; the rest become defeats, because an
 early equaliser leaves time to lose. If it pushes for the whole half, defeats are the larger part.
 So it's the split that tells the two apart, not whether there are any extra defeats.
 
@@ -81,7 +82,7 @@ class LeadRow:
     lead: str
     matches: int
     result: str                # win, draw or defeat, for the team that led
-    given: ChanceRow           # as the app has it
+    given: ChanceRow           # without an adjustment
     adjusted: ChanceRow        # after multiplying by each group's own ratio
 
 
@@ -94,7 +95,7 @@ class LevelRow:
     predicted: float           # second-half goals of both teams, summed
     actual: int
     ratio: Interval            # actual / predicted
-    draw: ChanceRow | None     # a draw at full time, as the app has it; None without matches
+    draw: ChanceRow | None     # a draw at full time, without an adjustment; None without matches
 
 
 @dataclass(frozen=True)
@@ -103,7 +104,7 @@ class SourceResult:
 
     rows: list[GroupRow]
     by_season: dict[str, list[GroupRow]]
-    leaders: dict[str, Any]             # the chance as the app gives it, see leader_rows
+    leaders: dict[str, Any]             # the chance without an adjustment, see leader_rows
     leaders_adjusted: dict[str, Any]    # the same after multiplying by each group's own ratio
     leads: list[LeadRow]
     level: list[LevelRow]

@@ -278,18 +278,18 @@ def edit(name, *changes):
 
 edit("app.core.goals_model", ("\\nXI_PER_DAY = 0.0065 / 3.5\\n", "\\nXI_PER_DAY = 0.004\\n"),
      ("\\nPRIOR_SD = 0.3\\n", "\\nPRIOR_SD = 0.6\\n"))
-edit("app.core.in_play", ("\\nADJUST_FOR_LEAD = False\\n", "\\nADJUST_FOR_LEAD = True\\n"))
+edit("app.core.in_play", ("\\nADJUST_FOR_LEAD = True\\n", "\\nADJUST_FOR_LEAD = False\\n"))
 
 from app.core.backtest import APP_SETTINGS, BASELINE, Settings
 from app.data import match_probabilities
 from scripts import backtest
 
-assert APP_SETTINGS == Settings(0.004, 0.6) != BASELINE and match_probabilities.ADJUST_FOR_LEAD
+assert APP_SETTINGS == Settings(0.004, 0.6) != BASELINE and not match_probabilities.ADJUST_FOR_LEAD
 sys.exit(backtest.main(["exam", "--workers", "1"], Path(sys.argv[1]), Path(sys.argv[2])))
 """
 
 
-def test_the_exam_can_be_rerun_after_the_app_adopts_its_conclusions(files, tuned):
+def test_the_exam_can_be_rerun_after_the_apps_own_constants_change(files, tuned):
     assert run("exam", files, tuned) == 0
     before = load_results(tuned)
     again = subprocess.run([sys.executable, "-c", WITH_AN_EDITED_APP, str(files), str(tuned)],

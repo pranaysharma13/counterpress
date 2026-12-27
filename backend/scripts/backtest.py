@@ -318,7 +318,7 @@ def print_leaders(found: SecondHalf, names: Mapping[str, str]) -> None:
     print("  Adjusted = each team's remaining goals multiplied by its group's actual / predicted ratio above.")
     print("  SAME MATCHES, SO FLATTERING: it only shows whether this explanation is big enough.")
     leaders = [(names[source], label, row) for source, result in found.sources.items()
-               for label, row in (("as the app has it", result.leaders),
+               for label, row in (("without an adjustment", result.leaders),
                                   ("adjusted (same matches, so flattering)", result.leaders_adjusted)) if row]
     if not leaders:
         print("  No team led at half-time.")
@@ -334,7 +334,7 @@ def print_leaders(found: SecondHalf, names: Mapping[str, str]) -> None:
     print("  it happened more often than the chance given.")
     for source, result in found.sources.items():
         print(f"\n  {names[source]}")
-        print(f"  {'':<40}{'As the app has it':<31}{'Adjusted (same matches, so flattering)'}")
+        print(f"  {'':<40}{'Without an adjustment':<31}{'Adjusted (same matches, so flattering)'}")
         print(f"  {'Lead':<13}{'Matches':>8}  {'Result':<7}{'Happened':>8}  " + f"{'Given':>6}   {'Difference':<22}" * 2)
         for row in result.leads:
             print(f"  {row.lead:<13}{row.matches:>8,}  {row.result:<7}{row.given.happened:>8.1%}  "
@@ -343,7 +343,7 @@ def print_leaders(found: SecondHalf, names: Mapping[str, str]) -> None:
 
 def print_level(found: SecondHalf, names: Mapping[str, str]) -> None:
     print("\nMATCHES LEVEL AT HALF-TIME")
-    print("  Goals are both teams' after half-time. Chances of a draw at full time are as the app has them.")
+    print("  Goals are both teams' after half-time. Chances of a draw at full time are without an adjustment.")
     for source, result in found.sources.items():
         print(f"\n  {names[source]}")
         print(f"  {'At half-time':<14}{'Matches':>8}{'Predicted':>11}{'Actual':>8}   {'Actual / predicted':<23}"

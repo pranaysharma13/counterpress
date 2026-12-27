@@ -133,9 +133,9 @@ def moments(draw):
     return live(draw(goals), draw(goals), phase, draw(minute), draw(st.integers(0, 30)))
 
 
-def test_the_adjustment_is_off():
-    """Turn it on only after the exam's conclusion is "turn on", and change this test with it."""
-    assert ADJUST_FOR_LEAD is False
+def test_the_adjustment_is_on():
+    """The exam's conclusion was "turn on". Switching it off should be a decision, not an accident."""
+    assert ADJUST_FOR_LEAD is True
 
 
 @given(rates, rates, moments(), st.floats(0.3, 0.6))
