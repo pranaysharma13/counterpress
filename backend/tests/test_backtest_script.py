@@ -2,13 +2,18 @@
 
 import json
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from app.api.model_lab import get_results_path
-from app.core.backtest import EXAM, LEARNING, TODAY, TUNING, Settings
+from app.core.backtest import APP_SETTINGS, BASELINE, EXAM, LEARNING, TUNING, Settings
+from app.core.backtest_report import settings_json
+from app.core import in_play
 from app.data.backtest_data import load_matches, read_season
 from app.data.backtest_results import BacktestResultsError, empty_results, load_results
 from app.data.football_data import FootballDataError, read_matches
@@ -30,7 +35,7 @@ def files(tmp_path_factory):
 @pytest.fixture
 def quick(monkeypatch):
     """Two settings instead of 25, so `tune` finishes in a second or two."""
-    monkeypatch.setattr(script, "GRID", (TODAY, OTHER))
+    monkeypatch.setattr(script, "GRID", (BASELINE, OTHER))
 
 
 @pytest.fixture
@@ -46,6 +51,7 @@ def no_predictions(monkeypatch):
     monkeypatch.setattr(script, "build_pool", lambda *args: NoMatches())
     monkeypatch.setattr(script, "report", lambda pool, seasons: {"seasons": list(seasons)})
     monkeypatch.setattr(script, "tuned_versus_today", lambda pool: None)
+    monkeypatch.setattr(script, "in_play_comparison", lambda pool, seasons: {"count": 0, "dropped": {}, "rows": []})
 
 
 def run(command, files, results, *flags):
@@ -58,7 +64,7 @@ def tuned_results(files, tmp_path_factory):
     """A results file after `tune`, made once and copied by the tests that need it."""
     path = tmp_path_factory.mktemp("results") / "results.json"
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(script, "GRID", (TODAY, OTHER))
+        patch.setattr(script, "GRID", (BASELINE, OTHER))
         assert run("tune", files, path) == 0
     data = json.loads(path.read_text())
     # Which one wins on made-up data is luck, so decide it: the exam then has two to compare.
@@ -128,7 +134,34 @@ def test_tune_never_opens_a_later_file(files, tmp_path, monkeypatch, quick):
     assert set(opened) == {*LEARNING, *TUNING}
 
 
-def test_tune_then_exam(files, tuned, capsys):
+def test_second_half_never_reads_a_later_file_and_saves_nothing(files, tmp_path, capsys):
+    folder, results = tmp_path / "files", tmp_path / "results.json"
+    shutil.copytree(files, folder)
+    for season in (*EXAM, "2526"):
+        for path in (folder / season).iterdir():
+            path.write_bytes(b"\x00garbage")
+    assert run("second-half", folder, results) == 0 and not results.exists()
+    out = capsys.readouterr().out
+    assert "360 matches, the same for both sources. Left out: none." in out     # 3 seasons, 5 leagues
+    for text in ("GOALS MODEL", "PINNACLE'S CLOSING ODDS", "ahead by 2+", "all teams", "2019/20", "2021/22",
+                 "WHAT BECAME OF THOSE LEADS", "defeat", "MATCHES LEVEL AT HALF-TIME", "1-1 or higher"):
+        assert text in out
+    adjusted = [line for line in out.splitlines() if "adjusted (" in line]
+    assert len(adjusted) == 2 and all("same matches, so flattering" in line for line in adjusted)
+    # The table of results is per source, and its adjusted columns carry the same label.
+    assert out.count("Adjusted (same matches, so flattering)") == 2
+    # Not even a damaged results file matters, or gets touched.
+    results.write_text("not a results file")
+    before = results.stat().st_mtime_ns
+    assert run("second-half", folder, results) == 0
+    assert (results.read_text(), results.stat().st_mtime_ns) == ("not a results file", before)
+
+
+def test_tune_then_exam(files, tuned, capsys, monkeypatch):
+    printed_before_saving = []
+    save = script.save_results
+    monkeypatch.setattr(script, "save_results",
+                        lambda *args: (printed_before_saving.append(capsys.readouterr().out), save(*args))[1])
     assert run("exam", files, tuned) == 0
     results = load_results(tuned)
     exam = results["exam"]
@@ -137,18 +170,43 @@ def test_tune_then_exam(files, tuned, capsys):
     assert exam["tuned"]["half_life_days"] == pytest.approx(900)
     # Every match counts when settings are compared: 4 teams, 2 meetings home and away, 5 leagues.
     assert exam["tuned_versus_today"]["count"] == 3 * 24 * 5 == exam["report"]["matches"]
+    # Both comparisons for both groups of seasons, but only the exam decides.
+    for part in (exam, exam["extra"]):
+        assert {"result", "over_under"} < set(part["tuned_versus_today"])
+    assert exam["decision"] in ("switch", "keep") and "decision" not in exam["extra"]
+    # The adjustment for who is ahead: same matches as the half-time table, and the same story.
+    for part, forecasts in ((exam, ["model_today", "model_tuned", "pinnacle", "average"]),
+                            (exam["extra"], ["model_today", "model_tuned", "average"])):
+        half_time = part["report"]["half_time"]
+        table, leaders = ({r["forecast"]: r for r in half_time[key]} for key in ("rows", "leaders"))
+        assert [r["forecast"] for r in part["in_play"]["rows"]] == forecasts
+        assert part["in_play"]["count"] == half_time["count"]
+        for row in part["in_play"]["rows"]:
+            assert row["log_loss_without"] == table[row["forecast"]]["log_loss"]
+            assert row["leaders"]["without"]["predicted"] == leaders[row["forecast"]]["predicted"]
+            assert row["leaders"]["won"] == leaders[row["forecast"]]["won"]
+    decided = exam["in_play_decision"]
+    assert decided["decision"] in ("turn_on", "keep_off") and "in_play_decision" not in exam["extra"]
+    assert decided["voters"] == [{"switch": "model_tuned", "keep": "model_today"}[exam["decision"]], "pinnacle"]
+    assert "in_play" not in results["tuning"]    # the multipliers come from those seasons
     assert results["exam_runs"][0]["finished_at"] and not results["exam_runs"][0]["different_settings"]
     assert results["tuning"]["report"]["seasons"] == list(TUNING)
     # Nothing that identifies a team or a match gets saved, and no score is printed on the way.
     assert not re.search(r"(E0|SP1|I1|D1|F1) \d\d", tuned.read_text())
-    assert "log loss" not in capsys.readouterr().out.lower()
+    assert not re.search("log loss|leaders|conclusion", "".join(printed_before_saving).lower())
+    out = capsys.readouterr().out
+    assert "Match result" in out and "Over/under 2.5" in out
+    assert out.count("Conclusion:") == 2 and ("SWITCH" in out) == (exam["decision"] == "switch")
+    assert ("TURN ON" in out) == (decided["decision"] == "turn_on")
+    voter = "tuned" if exam["decision"] == "switch" else "original"
+    assert f"Voted: goals model, {voter} settings and Pinnacle's closing odds." in out
 
 
 def test_several_cores_give_the_same_results_as_one(files):
     leagues = script.load_all([*LEARNING, "1920"], files)
-    alone, together = (script.predict(leagues, ["1920"], [TODAY], workers) for workers in (1, 2))
+    alone, together = (script.predict(leagues, ["1920"], [BASELINE], workers) for workers in (1, 2))
     for league in leagues:
-        np.testing.assert_array_equal(alone[1][TODAY][league].table, together[1][TODAY][league].table)
+        np.testing.assert_array_equal(alone[1][BASELINE][league].table, together[1][BASELINE][league].table)
         np.testing.assert_array_equal(alone[0][league].naive, together[0][league].naive)
 
 
@@ -177,10 +235,84 @@ def test_exam_refuses_changed_settings_unless_told(files, tuned, capsys, no_pred
     assert [r["different_settings"] for r in load_results(tuned)["exam_runs"]] == [False, False, True]
 
 
-def test_a_changed_app_setting_is_refused_too(files, tuned, monkeypatch, no_predictions):
+def test_a_changed_baseline_is_refused_too(files, tuned, monkeypatch, no_predictions):
     assert run("exam", files, tuned) == 0
-    monkeypatch.setattr(script, "TODAY", Settings(TODAY.xi, 0.25))
+    monkeypatch.setattr(script, "BASELINE", Settings(BASELINE.xi, 0.25))
     assert run("exam", files, tuned) == 1
+
+
+def test_a_changed_switching_rule_is_refused_too(files, tuned, monkeypatch, no_predictions):
+    assert run("exam", files, tuned) == 0
+    monkeypatch.setattr(script, "SWITCH_RULE", {**script.SWITCH_RULE, "must_not_be_worse": []})
+    assert run("exam", files, tuned) == 1
+
+
+@pytest.mark.parametrize("change", [
+    lambda patch: patch.setitem(in_play.LEAD_MULTIPLIERS, 1, 0.9),
+    lambda patch: patch.setattr(in_play, "FULL_EFFECT_MINUTE", 45),
+    lambda patch: patch.setattr(script, "IN_PLAY_RULE", {**script.IN_PLAY_RULE, "must_not_be_worse": []}),
+    lambda patch: patch.setattr(script, "IN_PLAY_RULE", {
+        **script.IN_PLAY_RULE, "voters": {**script.IN_PLAY_RULE["voters"], "switch": ["model_today", "pinnacle"]}}),
+])
+def test_a_changed_adjustment_is_refused_too(files, tuned, monkeypatch, no_predictions, change):
+    assert run("exam", files, tuned) == 0
+    assert run("exam", files, tuned) == 0
+    change(monkeypatch)
+    assert run("exam", files, tuned) == 1
+
+
+# Starts the script as if someone had edited the app's constants in the source files. Patching them
+# in a running program wouldn't do: by then everything that copies them has already done so.
+WITH_AN_EDITED_APP = """
+import importlib.util, sys
+from pathlib import Path
+
+def edit(name, *changes):
+    spec = importlib.util.find_spec(name)
+    source = Path(spec.origin).read_text()
+    for old, new in changes:
+        assert source.count(old) == 1, old
+        source = source.replace(old, new)
+    module = sys.modules[name] = importlib.util.module_from_spec(spec)
+    exec(compile(source, spec.origin, "exec"), module.__dict__)
+
+edit("app.core.goals_model", ("\\nXI_PER_DAY = 0.0065 / 3.5\\n", "\\nXI_PER_DAY = 0.004\\n"),
+     ("\\nPRIOR_SD = 0.3\\n", "\\nPRIOR_SD = 0.6\\n"))
+edit("app.core.in_play", ("\\nADJUST_FOR_LEAD = False\\n", "\\nADJUST_FOR_LEAD = True\\n"))
+
+from app.core.backtest import APP_SETTINGS, BASELINE, Settings
+from app.data import match_probabilities
+from scripts import backtest
+
+assert APP_SETTINGS == Settings(0.004, 0.6) != BASELINE and match_probabilities.ADJUST_FOR_LEAD
+sys.exit(backtest.main(["exam", "--workers", "1"], Path(sys.argv[1]), Path(sys.argv[2])))
+"""
+
+
+def test_the_exam_can_be_rerun_after_the_app_adopts_its_conclusions(files, tuned):
+    assert run("exam", files, tuned) == 0
+    before = load_results(tuned)
+    again = subprocess.run([sys.executable, "-c", WITH_AN_EDITED_APP, str(files), str(tuned)],
+                           cwd=Path(script.__file__).parents[1], capture_output=True, text=True)
+    assert again.returncode == 0, again.stdout + again.stderr
+    after = load_results(tuned)
+    assert after["exam"] == before["exam"]                # every number, not just the conclusions
+    assert [r["different_settings"] for r in after["exam_runs"]] == [False, False]
+
+
+def test_second_half_names_the_settings_it_measured(files, tmp_path, capsys, monkeypatch):
+    assert script.original_settings_name() == "the app's settings"
+    monkeypatch.setattr(script, "APP_SETTINGS", OTHER)
+    assert script.original_settings_name() == "the original settings"
+
+
+def test_a_file_with_only_a_tuning_still_loads(client, tuned):
+    """The shape a file has when `tune` was run before either rule was added."""
+    data = json.loads(tuned.read_text())
+    assert set(data) == {"version", "tuning", "exam", "exam_runs"} and data["version"] == 1
+    assert data["exam"] is None and data["exam_runs"] == []
+    app.dependency_overrides[get_results_path] = lambda: tuned
+    assert client.get("/api/model-lab").json() == {**data, "app_settings": settings_json(APP_SETTINGS)}
 
 
 def test_a_crashed_exam_still_counts(files, tuned, monkeypatch, no_predictions):
@@ -207,13 +339,13 @@ def test_tuning_again_keeps_the_exam(files, tuned, quick):
     assert after["tuning"]["ran_at"] > data["tuning"]["ran_at"]
 
 
-def test_when_tuning_picks_todays_settings(files, tuned, capsys):
+def test_when_tuning_picks_the_original_settings(files, tuned, capsys):
     data = json.loads(tuned.read_text())
-    data["tuning"] |= {"best": script.settings_json(TODAY), "picked_today": True}
+    data["tuning"] |= {"best": script.settings_json(BASELINE), "picked_today": True}
     tuned.write_text(json.dumps(data))
     assert run("exam", files, tuned) == 0
     exam = load_results(tuned)["exam"]
-    assert exam["tuned_versus_today"] is None
+    assert exam["tuned_versus_today"] is None and exam["decision"] is None
     assert [r["forecast"] for r in exam["report"]["result"]["rows"]] == ["naive", "model_today", "pinnacle", "average"]
     assert "nothing to compare" in capsys.readouterr().out
 
@@ -261,9 +393,9 @@ def test_a_damaged_file_is_reported_not_forgotten(files, tmp_path):
 
 def test_model_lab_route(client, tuned, tmp_path):
     app.dependency_overrides[get_results_path] = lambda: tmp_path / "none.json"
-    assert client.get("/api/model-lab").json() == empty_results()
+    assert client.get("/api/model-lab").json() == {**empty_results(), "app_settings": settings_json(APP_SETTINGS)}
     app.dependency_overrides[get_results_path] = lambda: tuned
-    assert client.get("/api/model-lab").json() == json.loads(tuned.read_text())
+    assert client.get("/api/model-lab").json() == {**json.loads(tuned.read_text()), "app_settings": settings_json(APP_SETTINGS)}
     tuned.write_text("{")
     response = client.get("/api/model-lab")
     assert response.status_code == 422 and "damaged" in response.json()["detail"]

@@ -9,6 +9,7 @@ import pytest
 from app.api.common import get_now
 from app.api.probabilities import get_data_dir
 from app.core.goals_model import score_matrix
+from app.data import match_probabilities
 from app.db import get_db
 from app.main import app
 from app.models import GoalModelFit, LiveScoreEntry, OddsPapiKickoff, OddsPapiOddsSnapshot
@@ -342,6 +343,38 @@ def test_the_choice_works_in_play(client, clock, models, fake, choice, source):
     assert got["source"] == source and scores_left(data) == 110
     if source is None:
         assert got["reason"] == "turned off"
+
+
+@pytest.mark.parametrize("source", ["market", "model"])
+def test_one_switch_adjusts_every_in_play_number(client, clock, models, fake, monkeypatch, source):
+    m = home_bet(client)
+    settings(client, m["id"], source=source)
+    fetch_odds(client, m["id"])
+
+    def numbers():
+        hedge = optimize(client, mode="protect", budget=5, candidates=[candidate(m["id"], selection="away", odds="4.0")])
+        return exposure(client), hedge["probability"]
+
+    pre_match = numbers()
+    monkeypatch.setattr(match_probabilities, "ADJUST_FOR_LEAD", True)
+    after = numbers()
+    assert after == pre_match and after[0]["probability"]["adjusted_for_lead"] is False    # nothing pre-match changes
+
+    clock.now = KICKOFF + timedelta(minutes=70)
+    enter(client, m["id"], 1, 0, minute=60)
+    on, on_hedge = numbers()
+    monkeypatch.setattr(match_probabilities, "ADJUST_FOR_LEAD", False)
+    off, off_hedge = numbers()
+    for block, multipliers in ((on["probability"], (0.91, 1.08)), (on_hedge, (0.91, 1.08)),
+                               (off["probability"], (1, 1)), (off_hedge, (1, 1))):
+        live = block["matches"][0]["live"]
+        assert (live["home_multiplier"], live["away_multiplier"]) == pytest.approx(multipliers)
+        assert block["adjusted_for_lead"] is (multipliers != (1, 1))
+    # The home bet wins less often once the leaders are marked down, on both pages.
+    assert on["probability"]["chance_up"] < off["probability"]["chance_up"]
+    assert on_hedge["expected_before"] < off_hedge["expected_before"]
+    # The scores left, and so the worst and best case, don't depend on it.
+    assert (on["worst_case"], on["best_case"], scores_left(on)) == (off["worst_case"], off["best_case"], scores_left(off))
 
 
 def test_odds_from_after_kickoff_are_ignored(client, clock, models, fake, db):

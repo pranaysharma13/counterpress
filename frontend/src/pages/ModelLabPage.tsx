@@ -3,17 +3,24 @@ import type {
   BacktestReport,
   CalibrationOutcome,
   ExamPart,
+  ExamResults,
   ExamRun,
   Forecast,
+  InPlayComparison,
+  InPlayDecision,
   ModelLab,
+  ModelSettings,
   TuningResults,
 } from '../api'
 import CalibrationChart from '../components/modellab/CalibrationChart'
 import {
   calibrationSentence,
   confidenceSentence,
+  decisionSentence,
+  droppedText,
   edgeWarning,
   FORECAST_NAMES,
+  inPlaySentence,
   intervalText,
   leadersSentence,
   OUTCOME_NAMES,
@@ -22,7 +29,7 @@ import {
   settingsText,
   signed,
   tuningSentence,
-  verdictSentence,
+  VERDICTS,
 } from '../components/modellab/labText'
 import { ScoreTable } from '../components/modellab/ScoreTables'
 import SettingsGrid from '../components/modellab/SettingsGrid'
@@ -99,11 +106,18 @@ export default function ModelLabPage() {
             </p>
           )}
           <Report report={current.report} />
-          {current.part && <TunedCard part={current.part} isExam={current.view === 'exam'} />}
+          {current.part && <TunedCard part={current.part} decision={current.view === 'exam' && exam ? exam.decision : null} />}
+          {current.part?.in_play && (
+            <InPlayCard
+              comparison={current.part.in_play}
+              decided={(current.view === 'exam' && exam?.in_play_decision) || null}
+              settings={exam?.decision ?? null}
+            />
+          )}
         </>
       )}
 
-      {tuning && <TuningCard tuning={tuning} />}
+      {tuning && <TuningCard tuning={tuning} app={data.app_settings} />}
       {data.exam_runs.length > 0 && <RunsCard runs={data.exam_runs} />}
     </div>
   )
@@ -153,7 +167,7 @@ function Limits() {
           so real use will be a little worse.
         </li>
         <li>
-          The app’s prior SD and 20-match limit were informed by a trial fit on all the files, including the exam seasons.
+          The original prior SD and the 20-match limit were informed by a trial fit on all the files, including the exam seasons.
           No predictions were scored then, but the exam isn’t perfectly untouched.
         </li>
         <li>The tuning seasons include matches played in empty stadiums.</li>
@@ -237,7 +251,8 @@ function HalfTimeCard({ report }: { report: BacktestReport }) {
       <p className="lab-sentence">{leadersSentence(report)}</p>
       <p className="hint">
         The real half-time score goes in, and the full-time result is predicted with the same in-play code the app uses.
-        Here the naive guess is how often each result followed that half-time lead in earlier matches.
+        Here the naive guess is how often each result followed that half-time lead in earlier matches. These numbers never
+        include the adjustment for who is ahead, even if the app has it switched on.
       </p>
       <ScoreTable board={board} />
       {board.leaders.length > 0 && (
@@ -347,36 +362,43 @@ function ConfidenceCard({ report }: { report: BacktestReport }) {
   )
 }
 
-function TunedCard({ part, isExam }: { part: ExamPart; isExam: boolean }) {
+function TunedCard({ part, decision }: { part: ExamPart; decision: ExamResults['decision'] }) {
   const t = part.tuned_versus_today
   return (
     <section className="card">
-      <h2>Tuned settings against the app’s</h2>
-      <p className="lab-sentence">{verdictSentence(t, isExam)}</p>
+      <h2>Tuned settings against the original ones</h2>
+      <p className="lab-sentence">{decisionSentence(t, decision)}</p>
       {t && (
         <>
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Log loss, app’s settings</th>
-                  <th>Log loss, tuned</th>
-                  <th>Tuned − app’s (95% interval)</th>
+                  <th>Log loss</th>
+                  <th>Original settings</th>
+                  <th>Tuned</th>
+                  <th>Tuned − original (95% interval)</th>
+                  <th>Tuned is</th>
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td>{t.today_log_loss.toFixed(4)}</td>
-                  <td>{t.tuned_log_loss.toFixed(4)}</td>
-                  <td>{intervalText(t.log_loss)}</td>
-                </tr>
+                {([['Match result', t.result], ['Over/under 2.5', t.over_under]] as const).map(([name, c]) => (
+                  <tr key={name}>
+                    <td>{name}</td>
+                    <td>{c.today_log_loss.toFixed(4)}</td>
+                    <td>{c.tuned_log_loss.toFixed(4)}</td>
+                    <td>{intervalText(c.log_loss)}</td>
+                    <td>{VERDICTS[c.verdict]}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
           <p className="footnote">
             All {t.count.toLocaleString()} matches, since this needs no odds. The rule was fixed before the exam was run:
-            tuned settings count as better only if the whole interval is below 0. The app’s settings don’t change by
-            themselves.
+            switch only if match results are clearly better (the whole interval is below 0) and over/under 2.5 isn’t
+            clearly worse (its whole interval isn’t above 0). The app’s settings don’t change by themselves. Original
+            settings: what the app used when this backtest was built.
           </p>
         </>
       )}
@@ -384,19 +406,118 @@ function TunedCard({ part, isExam }: { part: ExamPart; isExam: boolean }) {
   )
 }
 
-function TuningCard({ tuning }: { tuning: TuningResults }) {
+interface InPlayCardProps {
+  comparison: InPlayComparison
+  decided: InPlayDecision | null // null for the newer seasons
+  settings: ExamResults['decision']
+}
+
+function InPlayCard({ comparison, decided, settings }: InPlayCardProps) {
+  return (
+    <section className="card">
+      <h2>In-play: adjusting for who is ahead</h2>
+      <p className="lab-sentence">{inPlaySentence(decided)}</p>
+      <p className="hint">
+        The adjustment gives trailing teams more of the remaining goals, and level and leading teams fewer. Here every
+        half-time forecast is made twice, without and with it. Only half-time is tested, so other minutes stay an
+        assumption.
+      </p>
+      {comparison.rows.length === 0 ? (
+        <p className="muted">{droppedText(comparison.dropped)}</p>
+      ) : (
+        <>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Forecast</th>
+                  <th>Log loss without</th>
+                  <th>With</th>
+                  <th>With − without (95% interval)</th>
+                  <th>With it is</th>
+                  {decided && <th>Passes</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {comparison.rows.map((r) => (
+                  <tr key={r.forecast}>
+                    <td>
+                      {FORECAST_NAMES[r.forecast]}
+                      {decided?.voters.includes(r.forecast) && <span className="cell-sub">votes</span>}
+                    </td>
+                    <td>{r.log_loss_without.toFixed(4)}</td>
+                    <td>{r.log_loss_with.toFixed(4)}</td>
+                    <td>{intervalText(r.log_loss)}</td>
+                    <td>{VERDICTS[r.verdict]}</td>
+                    {decided && <td>{decided.passed[r.forecast] ? 'yes' : 'no'}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <h3>Teams leading at half-time</h3>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Forecast</th>
+                  <th>They won</th>
+                  <th>Chance given without</th>
+                  <th>With</th>
+                  <th>Off by, without (points)</th>
+                  <th>With</th>
+                  <th>Closer with it</th>
+                </tr>
+              </thead>
+              <tbody>
+                {comparison.rows.map(
+                  (r) =>
+                    r.leaders && (
+                      <tr key={r.forecast}>
+                        <td>{FORECAST_NAMES[r.forecast]}</td>
+                        <td>{percent(r.leaders.won.value ?? 0, 1)}</td>
+                        <td>{percent(r.leaders.without.predicted, 1)}</td>
+                        <td>{percent(r.leaders.with.predicted, 1)}</td>
+                        <td>{intervalText(r.leaders.without.difference, (n) => signed(n * 100, 1))}</td>
+                        <td>{intervalText(r.leaders.with.difference, (n) => signed(n * 100, 1))}</td>
+                        <td>{r.leaders.closer ? 'yes' : 'no'}</td>
+                      </tr>
+                    ),
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p className="footnote">
+            {comparison.count.toLocaleString()} matches, the same for every row. {droppedText(comparison.dropped)}
+            {decided && (
+              <>
+                {' '}
+                The rule was fixed before the exam was run. The settings are decided first; then the goals model the app
+                will use ({settings === 'switch' ? 'tuned' : 'original settings'}) and Pinnacle vote. Turn it on only if, for
+                both, the leaders’ average chance gets closer to the share that won and the log loss isn’t clearly worse (its
+                whole interval isn’t above 0). The app doesn’t switch it on by itself.
+              </>
+            )}
+          </p>
+        </>
+      )}
+    </section>
+  )
+}
+
+function TuningCard({ tuning, app }: { tuning: TuningResults; app: ModelSettings }) {
   const warning = edgeWarning(tuning)
   return (
     <section className="card">
       <h2>Settings grid</h2>
-      <p className="lab-sentence">{tuningSentence(tuning)}</p>
+      <p className="lab-sentence">{tuningSentence(tuning, app)}</p>
       <p className="hint">
         Match-result log loss on all {tuning.count.toLocaleString()} matches of {seasonRange(tuning.report.seasons)}. A darker
         cell is a better score. Half-life: after this many days a match counts half. Prior SD: how far a team’s rating may
         move from average on little evidence.
       </p>
       {warning && <p className="note bad">{warning}</p>}
-      <SettingsGrid tuning={tuning} />
+      <SettingsGrid tuning={tuning} app={app} />
       <p className="footnote">These seasons include matches played in empty stadiums, which may pull the best settings a little.</p>
     </section>
   )

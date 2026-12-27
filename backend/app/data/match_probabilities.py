@@ -26,6 +26,7 @@ from app.core import markets as mk
 from app.core.goals_model import GoalsModelError, ScoreMatrix, score_matrix
 from app.core.implied_goals import DEFAULT_RHO, ImpliedGoals, market_inputs, solve_implied_goals
 from app.core.in_play import (
+    ADJUST_FOR_LEAD,
     DEFAULT_FIRST_HALF_SHARE,
     Freshness,
     LiveScore,
@@ -33,6 +34,7 @@ from app.core.in_play import (
     freshness,
     goals_still_to_come,
     in_play_score_matrix,
+    lead_multipliers,
     limits,
     until_next_limit,
 )
@@ -75,6 +77,8 @@ class LiveDetails:
     hide_after_minutes: int
     first_half_share: float
     share_left: float           # of the match's goals, usually still to come
+    adjusted: bool              # for who is ahead
+    multipliers: tuple[float, float]    # on the (home, away) goals still to come; 1 if not adjusted
 
 
 @dataclass
@@ -203,7 +207,7 @@ def match_status(kickoff: datetime | None, match: Match, now: datetime) -> Kicko
 def _use_live_score(sources: _Sources, out: MatchProbability) -> None:
     """Turn the pre-match expected goals into the chances of each final score from here."""
     assert out.live is not None and out.lam is not None and out.mu is not None
-    out.table = in_play_score_matrix(out.lam, out.mu, out.live.score, out.live.share_left)
+    out.table = in_play_score_matrix(out.lam, out.mu, out.live.score, out.live.share_left, adjust=out.live.adjusted)
     if out.live.freshness == "aging":
         out.warnings.insert(0, "The score was entered a while ago. Check the score and minute.")
     stored = sources.mapped_model(out.mapping)
@@ -224,6 +228,8 @@ def _live_details(sources: _Sources, live: LiveScore, mapping: MatchModel | None
         hide_after_minutes=int(limits(live)[1].total_seconds() // 60),
         first_half_share=share,
         share_left=goals_still_to_come(live, share),
+        adjusted=ADJUST_FOR_LEAD,
+        multipliers=lead_multipliers(live, ADJUST_FOR_LEAD),
     )
 
 

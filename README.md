@@ -109,6 +109,8 @@ Goals are spread evenly within each half, with the first half counted as 45 + 3 
 
 For example, with $\lambda = 1.6$, $\mu = 1.2$ and a share of 45%, a team leading 1-0 at home after 60 minutes has $s = 0.385$ and wins 77.3% of the time.
 
+**Adjusting for who is ahead (off for now).** Teams that trail score a little more than their normal rate after half-time, and level and leading teams a little less. An optional adjustment multiplies each team's remaining goals by a number for its lead now: behind by 2+, behind by 1, level, ahead by 1 or ahead by 2+. The five numbers are actual divided by expected second-half goals, measured on the tuning seasons, and are listed in `app/core/in_play.py`. In the first half the effect is phased in along a straight line, from none at kick-off to all of it at the end of the half. It was measured at half-time only, so every other minute is an assumption. It stays off (`ADJUST_FOR_LEAD = False`) until the backtest's exam approves it. While it's off, no number in the app changes. When it's on, the pages say so.
+
 **Limits**
 - It knows the score and the clock, nothing else. After a red card, set the match to Off.
 - It may slightly overrate a team that's ahead.
@@ -126,12 +128,16 @@ The backtest walks forward through past seasons. For each match date it fits the
 **Compared with** a naive guess (how often each result happened in the league so far) and closing odds with the margin removed. Closing odds know the line-ups and late news, so losing to them is expected. The *share of the gap closed* says how far the model gets from the naive guess (0%) to the market (100%).
 
 **How it's kept honest**
-- **Every season has one job.** 2017/18 and 2018/19 are only learned from. 2019/20 to 2021/22 choose the settings (`tune`). 2022/23 to 2024/25 are the exam. Newer seasons are reported apart. `tune` never opens a file after 2021/22.
+- **Every season has one job.** 2017/18 and 2018/19 are only learned from. 2019/20 to 2021/22 choose the settings (`tune`). 2022/23 to 2024/25 are the exam. Newer seasons are reported apart. `tune` and `second-half` never open a file after 2021/22.
 - **The exam is locked.** Its settings are written down before anything is scored. Running it again with different ones is refused unless you add `--different-settings`, and the page then says so. Every run is listed with its git commit, because the lock can't see code changes. Deleting the results file removes the lock too.
-- **The decision rule was fixed in advance.** Tuned settings count as better only if the whole 95% interval for the difference in log loss is below 0.
+- **The decision rule was fixed in advance.** Switch to the tuned settings only if, on the exam seasons, (a) the whole 95% interval of the match-result log loss difference (tuned minus original) is below 0, and (b) over/under 2.5 isn't clearly worse, meaning its whole interval isn't above 0. Otherwise keep the original settings. The rule is part of the locked settings, so changing it after an exam run is refused too. Newer seasons show the same two comparisons but don't decide anything. `tune` still chooses on match results alone.
+- **So was the rule for the in-play adjustment.** The exam makes every half-time forecast twice on the same matches, without and with the adjustment, whether or not the app has it switched on. The settings are decided first. Then two forecasts vote: the goals model the app will use from then on (tuned if the settings conclusion is "switch", otherwise original) and Pinnacle's closing odds. Turn the adjustment on only if, for both, (a) the average chance given to teams leading at half-time gets closer to the share that won, and (b) the log loss isn't clearly worse. The multipliers, the phase-in and this rule are locked too. Whether the app has it switched on isn't, because the exam doesn't depend on it.
+- **The original settings are the backtest's own copy.** They are what the app used when the backtest was built, and what the tuned settings have to beat. They don't follow the app, so adopting the tuned settings later changes no exam number, and the exam can still be rerun to add newer matches.
 - **Everyone is scored on the same matches.** Matches with missing or implausible odds are left out for every forecast, and counted by reason. Comparing settings needs no odds, so it uses every match.
 - **Intervals redraw whole weeks**, not single matches, because matches in the same week aren't independent.
 - **Pinnacle's closing odds are used up to 2024/25 only.** Football-Data.co.uk reports that Pinnacle's odds in their files have been out of date since July 2025. Newer seasons are compared with the market average.
+
+**Do leading teams score less after half-time?** Without its adjustment, the in-play code gives both teams their normal scoring rate whatever the score. `second-half` measures whether that holds. It groups each team by its own half-time state (behind by 2+, behind by 1, level, ahead by 1, ahead by 2+) and divides the goals scored after half-time by the goals the app expects. It does this twice on the same matches, starting from the goals model and from Pinnacle's closing odds, so an error in the team ratings can be told apart from an error in the in-play step. "Level" isn't a clean control: if leaders slow down, the measured first-half share rises and every prediction drops, which pushes "level" above 1. So each group is also compared with level, where that cancels out, and an "all teams" row checks the share itself. Two more tables show what became of the half-time leads (win, draw or defeat, against the chances given) and how 0-0 differs from 1-1 or higher among level matches. If trailing teams push only until they equalise, most of the leaders' missing wins become draws; if they push for the whole half, most become defeats. It always measures the unadjusted code. The adjustment's multipliers are the ratios it found with Pinnacle's odds.
 
 **Limits**
 - The backtest refits before every match date. The app is only as current as your last import and refit, so real use will be a little worse.
@@ -165,6 +171,7 @@ backend/
       scoring.py      log loss, Brier, calibration, bootstrap intervals
       backtest.py     walk-forward predictions of past matches
       backtest_report.py  compares the forecasts and returns totals
+      second_half.py  goals after half-time by half-time state (a measurement)
     data/          the OddsPapi client (the only code that talks to it) and its caching,
                    the Football-Data file readers, fitted models, live scores, each match's source,
                    the backtest's results file and exam lock
@@ -269,12 +276,18 @@ python -m scripts.backtest tune    # tries 25 settings on 2019/20 to 2021/22
 python -m scripts.backtest exam    # scores the app's and the tuned settings on 2022/23 to 2024/25
 ```
 
+At any time, on the tuning seasons only:
+
+```bash
+python -m scripts.backtest second-half   # goals and results after half-time by half-time score; prints, saves nothing
+```
+
 `tune` and `exam` use most of your processor's cores and should take a few minutes at most. The results appear on the Model Lab tab. They hold totals only (no matches, odds or team ratings) and stay in `backend/data/backtest_results.json`, which is git-ignored. After importing newer results you can run `exam` again with the same settings to extend the newer seasons. The backtest never changes the app's own settings.
 
 ## Tests
 
 ```bash
-cd backend && pytest                       # about 510 tests, including property-based tests
+cd backend && pytest                       # about 610 tests, including property-based tests
 cd frontend && npx tsc -b && npm run lint  # type-check and lint
 ```
 
@@ -283,7 +296,7 @@ The testing approach is to **check clever code against a brute-force version of 
 - **Exposure grouping:** a Hypothesis test generates random bets (all markets, quarter lines, parlays, finished matches, custom events with differently spelled descriptions). It compares the grouped scenarios against a brute force that loops over every raw score with no grouping. Worst case, best case and the set of totals must match.
 - **Optimizer:** the LP is cross-checked against the closed-form hedge calculator. For one bet against its exact opposite, "Protect me" must equal the full hedge and "Guarantee at least" must equal `hedge_for_floor`, to the cent. A property test also checks that the LP's worst case is never beaten by a grid search over stakes in \$0.50 steps.
 - **Probabilities:** the goals model is fitted on simulated seasons with known strengths and must recover them, and its gradient is checked against finite differences. The market solver must recover the expected goals that generated its input. Scenario probabilities must sum to 1, and expected P/L must match a brute-force sum over raw scores, before kick-off and from a live score. No real results are used in any test.
-- **Backtest:** rewriting every result from a given day on must not change any prediction up to and including that day. On simulated leagues, the true probabilities must beat the model and the model must beat the naive guess. Bootstrap intervals are compared with redrawing the weeks one by one.
+- **Backtest:** rewriting every result from a given day on must not change any prediction up to and including that day. On simulated leagues, the true probabilities must beat the model and the model must beat the naive guess. Bootstrap intervals are compared with redrawing the weeks one by one. In a simulated league where leading teams score 0.8 times as much after half-time, the measurement must find about 0.8, and about 1 where the score has no effect.
 - **No network in tests:** the OddsPapi client takes the function that performs HTTP requests as a parameter, so tests pass in a fake. That also lets them check that a fake API key never appears in any response or log line, even when an error message contains the full URL.
 - **No silent changes:** a golden-file test pins the exposure output to what it was before the optimizer refactor (the newer `probability` block is left out of the comparison).
 

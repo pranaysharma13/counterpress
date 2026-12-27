@@ -58,6 +58,8 @@ class LiveScoreOut(BaseModel):
     hide_after_minutes: int
     first_half_share: float
     share_left: float               # share of the match's goals usually still to come
+    home_multiplier: float          # on the goals still to come, for who is ahead; 1 = no adjustment
+    away_multiplier: float
 
 
 class MatchProbabilityOut(BaseModel):
@@ -106,6 +108,7 @@ class ProbabilityOut(BaseModel):
     events: list[EventProbabilityOut]
     scenario_probabilities: list[float] | None   # same order as `scenarios`
     in_play: bool                   # at least one match uses a live score
+    adjusted_for_lead: bool         # ... and its numbers are adjusted for who is ahead
     refresh_in_seconds: float | None    # ask again then: a score gets too old, or a match kicks off
 
 
@@ -123,6 +126,8 @@ def _live_out(live: LiveDetails) -> LiveScoreOut:
         hide_after_minutes=live.hide_after_minutes,
         first_half_share=live.first_half_share,
         share_left=live.share_left,
+        home_multiplier=live.multipliers[0],
+        away_multiplier=live.multipliers[1],
     )
 
 
@@ -189,6 +194,7 @@ def sources_out(
         events=[_event_out(e) for e in events],
         scenario_probabilities=None if probs is None else probs.tolist(),
         in_play=any(m.live is not None for m in matches),
+        adjusted_for_lead=any(m.live is not None and m.live.adjusted for m in matches),
         refresh_in_seconds=min((m.refresh_in.total_seconds() for m in matches if m.refresh_in is not None), default=None),
     )
 

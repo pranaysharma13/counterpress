@@ -1,5 +1,6 @@
 """In-play model: the reference case, the share of goals left, freshness limits. Made-up numbers."""
 
+import math
 from datetime import date, datetime, timedelta, timezone
 
 import numpy as np
@@ -9,6 +10,7 @@ from hypothesis import strategies as st
 
 from app.core.goals_model import MatchResult, score_matrix
 from app.core.in_play import (
+    ADJUST_FOR_LEAD,
     LiveScore,
     LiveScoreError,
     age,
@@ -16,6 +18,7 @@ from app.core.in_play import (
     freshness,
     goals_still_to_come,
     in_play_score_matrix,
+    lead_multipliers,
     limits,
     measure_first_half_share,
     until_next_limit,
@@ -44,7 +47,7 @@ def test_reference_case(minute, share_left, expected):
     now = live(1, 0, minute=minute)
     s = goals_still_to_come(now, 0.45)
     assert s == pytest.approx(share_left)
-    got = outcome(in_play_score_matrix(1.6, 1.2, now, s).probs)
+    got = outcome(in_play_score_matrix(1.6, 1.2, now, s, adjust=False).probs)
     for value, wanted in zip(got, expected):
         assert wanted is None or value == pytest.approx(wanted, abs=0.05)
 
@@ -55,7 +58,7 @@ goals = st.integers(0, 10)
 
 @given(rates, rates, goals, goals, st.floats(0.005, 1))
 def test_table_is_a_brute_force_over_the_goals_still_to_come(lam, mu, h, a, s):
-    got = in_play_score_matrix(lam, mu, live(h, a), s)
+    got = in_play_score_matrix(lam, mu, live(h, a), s, adjust=False)
     assert got.probs.sum() == pytest.approx(1) and (got.probs >= 0).all()
     assert (got.probs[:h] == 0).all() and (got.probs[:, :a] == 0).all()   # goals never go down
     assert 0 <= got.tail_mass < 1
@@ -118,6 +121,93 @@ def test_measured_share_needs_enough_goals_and_skips_unknown_half_times():
     assert measure_first_half_share(results(124, 1)) is None                           # 496
     assert measure_first_half_share(results(125, 1) + results(50, None)) == pytest.approx(0.25)
     assert measure_first_half_share(results(500, None)) is None
+
+
+# --- who is ahead ----------------------------------------------------------------------------------------
+
+@st.composite
+def moments(draw):
+    """Any live score that can be entered."""
+    phase = draw(st.sampled_from(["first_half", "half_time", "second_half"]))
+    minute = {"first_half": st.integers(0, 60), "half_time": st.none(), "second_half": st.integers(45, 120)}[phase]
+    return live(draw(goals), draw(goals), phase, draw(minute), draw(st.integers(0, 30)))
+
+
+def test_the_adjustment_is_off():
+    """Turn it on only after the exam's conclusion is "turn on", and change this test with it."""
+    assert ADJUST_FOR_LEAD is False
+
+
+@given(rates, rates, moments(), st.floats(0.3, 0.6))
+def test_off_gives_exactly_the_numbers_from_before_the_adjustment(lam, mu, now, share):
+    left = goals_still_to_come(now, share)
+    # The whole calculation as it was before the adjustment was added, kept here on purpose.
+    h, a = now.score
+    more = score_matrix(lam * left, mu * left, rho=0.0, max_goals=max(1, 10 - min(h, a)))
+    before = np.zeros((11, 11))
+    before[h:, a:] = (more.probs * (1 - more.tail_mass))[: 11 - h, : 11 - a]
+    before = before / float(before.sum())
+
+    np.testing.assert_array_equal(in_play_score_matrix(lam, mu, now, left, adjust=False).probs, before)
+    assert lead_multipliers(now, adjust=False) == (1, 1)
+
+
+@pytest.mark.parametrize("score, home, away", [
+    ((0, 0), 0.94, 0.94), ((2, 2), 0.94, 0.94), ((1, 0), 0.91, 1.08), ((1, 2), 1.08, 0.91),
+    ((2, 0), 0.96, 1.13), ((0, 5), 1.13, 0.96),
+])
+def test_full_effect_from_half_time_on(score, home, away):
+    for now in (live(*score, "half_time", None), live(*score, "second_half", 45), live(*score, "second_half", 93),
+                live(*score, "first_half", 48), live(*score, "first_half", 55)):
+        assert lead_multipliers(now, adjust=True) == pytest.approx((home, away))
+    assert lead_multipliers(live(*score, "first_half", 0), adjust=True) == (1, 1)
+    # Half-way through the first half, half the effect.
+    halfway = lead_multipliers(live(*score, "first_half", 24), adjust=True)
+    assert halfway == pytest.approx(((1 + home) / 2, (1 + away) / 2))
+
+
+@given(rates, rates, goals, goals, st.floats(0.3, 0.6))
+def test_the_adjustment_fades_in_without_a_jump(lam, mu, h, a, share):
+    def table(now, adjust=True):
+        return in_play_score_matrix(lam, mu, now, goals_still_to_come(now, share), adjust=adjust).probs
+
+    kickoff = live(h, a, "first_half", 0)
+    np.testing.assert_array_equal(table(kickoff), table(kickoff, adjust=False))
+    half_time = table(live(h, a, "half_time", None))
+    assert table(live(h, a, "first_half", 48)) == pytest.approx(half_time, abs=1e-12)
+    assert table(live(h, a, "second_half", 45)) == pytest.approx(half_time, abs=1e-12)
+
+    # Never more than a 48th of the way per minute.
+    steps = [lead_multipliers(live(h, a, "first_half", m), adjust=True) for m in range(61)]
+    for before, after in zip(steps, steps[1:]):
+        assert max(abs(x - y) for x, y in zip(before, after)) <= 0.13 / 48 + 1e-12
+
+
+@given(rates, rates, moments(), st.floats(0.3, 0.6))
+def test_an_adjusted_table_is_still_a_table_and_has_no_favourite_side(lam, mu, now, share):
+    left = goals_still_to_come(now, share)
+    got = in_play_score_matrix(lam, mu, now, left, adjust=True)
+    h, a = now.score
+    assert got.probs.sum() == pytest.approx(1) and (got.probs >= 0).all() and 0 <= got.tail_mass < 1
+    assert (got.probs[:h] == 0).all() and (got.probs[:, :a] == 0).all()
+    swapped = in_play_score_matrix(mu, lam, live(a, h, now.phase, now.minute, now.added_time), left, adjust=True)
+    assert swapped.probs.T == pytest.approx(got.probs, abs=1e-12)
+
+
+def test_adjusted_half_time_chances_by_hand():
+    # 1-0 at half-time with 55% of the goals to come. The leaders get 0.91 of their usual goals and
+    # the team behind 1.08, each a plain Poisson sum.
+    home_rate, away_rate = 1.6 * 0.55 * 0.91, 1.2 * 0.55 * 1.08
+    chance = {"home": 0.0, "draw": 0.0, "away": 0.0}
+    for x in range(10):
+        for y in range(11):
+            p = math.exp(-home_rate - away_rate) * home_rate**x * away_rate**y / (math.factorial(x) * math.factorial(y))
+            chance["home" if 1 + x > y else "draw" if 1 + x == y else "away"] += p
+    now = live(1, 0, "half_time", None)
+    got = outcome(in_play_score_matrix(1.6, 1.2, now, goals_still_to_come(now, 0.45), adjust=True).probs)
+    assert got == pytest.approx([100 * chance[k] for k in ("home", "draw", "away")], abs=1e-5)    # goals stop at 10
+    plain = outcome(in_play_score_matrix(1.6, 1.2, now, goals_still_to_come(now, 0.45), adjust=False).probs)
+    assert got[0] < plain[0] and got[1] > plain[1] and got[2] > plain[2]
 
 
 # --- freshness -----------------------------------------------------------------------------------------

@@ -102,9 +102,29 @@ class WeekBootstrap:
         value = float(top.sum() / bottom.sum())
         if self._draws is None:
             return Interval(value)
-        n = len(self.weeks)
-        tops = self._draws @ np.bincount(self._week, top, n)
-        bottoms = self._draws @ np.bincount(self._week, bottom, n)
+        return self._interval(value, self._redrawn(top), self._redrawn(bottom))
+
+    def ratio_of_ratios(
+        self, top: np.ndarray, bottom: np.ndarray, base_top: np.ndarray, base_bottom: np.ndarray
+    ) -> Interval:
+        """ratio(top, bottom) / ratio(base_top, base_bottom): how one group compares with another.
+
+        Both ratios are redrawn together, so the interval includes the luck in the base group and
+        whatever the two share."""
+        ratio, base = self.ratio(top, bottom).value, self.ratio(base_top, base_bottom).value
+        if ratio is None or not base:
+            return Interval(None)
+        if self._draws is None:
+            return Interval(ratio / base)
+        return self._interval(ratio / base, self._redrawn(top) * self._redrawn(base_bottom),
+                              self._redrawn(bottom) * self._redrawn(base_top))
+
+    def _redrawn(self, values: np.ndarray) -> np.ndarray:
+        """The sum of `values` in each resample."""
+        return self._draws @ np.bincount(self._week, np.asarray(values, dtype=float), len(self.weeks))
+
+    @staticmethod
+    def _interval(value: float, tops: np.ndarray, bottoms: np.ndarray) -> Interval:
         usable = bottoms > 0
         if usable.mean() < 0.975:
             return Interval(value)    # the ratio falls apart too often to give a 95% range

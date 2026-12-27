@@ -141,12 +141,17 @@ class Settings:
         return Settings(math.log(2) / days, prior_sd)
 
 
-TODAY = Settings(XI_PER_DAY, PRIOR_SD)    # what the app uses now
+# The settings the app had when the backtest was built: what tuned settings have to beat. Written
+# out here on purpose, NOT read from the app. The exam's lock saves them, so if they followed the
+# app, adopting the tuned settings would look like a changed exam and it could never be rerun.
+BASELINE = Settings(xi=0.0065 / 3.5, prior_sd=0.3)
+# What the app uses now. Only for telling the user which is which: no score depends on it.
+APP_SETTINGS = Settings(XI_PER_DAY, PRIOR_SD)
 
-# The grid `tune` tries. Today's decay is kept exact rather than rounded to 373 days, so the
-# app's real settings are one of the cells.
-GRID_DECAYS = (*(math.log(2) / d for d in (180, 270)), TODAY.xi, *(math.log(2) / d for d in (550, 900)))
-GRID_PRIOR_SDS = (0.15, 0.2, TODAY.prior_sd, 0.45, 0.6)
+# The grid `tune` tries. The original decay is kept exact rather than rounded to 373 days, so
+# those settings are one of the cells.
+GRID_DECAYS = (*(math.log(2) / d for d in (180, 270)), BASELINE.xi, *(math.log(2) / d for d in (550, 900)))
+GRID_PRIOR_SDS = (0.15, 0.2, BASELINE.prior_sd, 0.45, 0.6)
 GRID = tuple(Settings(xi, sd) for xi in GRID_DECAYS for sd in GRID_PRIOR_SDS)
 
 
@@ -232,7 +237,7 @@ class HistoryRun:
     naive: np.ndarray              # [home, draw, away, over 2.5]: the league's shares so far
     half_time_naive: np.ndarray    # [home, draw, away] after this half-time lead; NaN if unknown
     first_half_share: np.ndarray
-    home_weight: np.ndarray        # each team's weighted matches, always with TODAY's decay
+    home_weight: np.ndarray        # each team's weighted matches, always with the BASELINE decay
     away_weight: np.ndarray
     new_teams: np.ndarray          # how many of the two teams had never played before
 
@@ -255,7 +260,7 @@ def run_history(matches: Sequence[BacktestMatch], seasons: Collection[str]) -> H
             naive[3] += m.is_over
             if m.half_time is not None:
                 by_lead[half_time_lead(m.half_time)][m.outcome] += 1
-            weight = math.exp(-TODAY.xi * (d.day - m.result.day).days)
+            weight = math.exp(-BASELINE.xi * (d.day - m.result.day).days)
             weights[m.result.home] += weight
             weights[m.result.away] += weight
         naive /= max(1, len(d.earlier))
@@ -275,13 +280,25 @@ def run_history(matches: Sequence[BacktestMatch], seasons: Collection[str]) -> H
 # Half-time
 # ---------------------------------------------------------------------------
 
-def half_time_forecast(lam: float, mu: float, half_time: tuple[int, int], first_half_share: float) -> np.ndarray:
-    """[home, draw, away] at full time, with the same code the app uses for a live match."""
-    live = LiveScore(*half_time, phase="half_time", minute=None, added_time=DEFAULT_ADDED_TIME,
+def _at_half_time(half_time: tuple[int, int]) -> LiveScore:
+    return LiveScore(*half_time, phase="half_time", minute=None, added_time=DEFAULT_ADDED_TIME,
                      # Only used to tell how old an entry is, which doesn't matter here.
                      entered_at=datetime(2000, 1, 1, tzinfo=timezone.utc))
+
+
+def share_left_at_half_time(first_half_share: float) -> float:
+    """The share of a match's goals the app expects after half-time, whatever the score."""
+    return goals_still_to_come(_at_half_time((0, 0)), first_half_share)
+
+
+def half_time_forecast(
+    lam: float, mu: float, half_time: tuple[int, int], first_half_share: float, *, adjust: bool
+) -> np.ndarray:
+    """[home, draw, away] at full time, with the same code the app uses for a live match, with or
+    without its adjustment for who is ahead."""
+    live = _at_half_time(half_time)
     left = goals_still_to_come(live, first_half_share)
-    return table_probabilities(in_play_score_matrix(lam, mu, live, left).probs, None)
+    return table_probabilities(in_play_score_matrix(lam, mu, live, left, adjust=adjust).probs, None)
 
 
 @dataclass(frozen=True)
