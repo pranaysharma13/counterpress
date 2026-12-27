@@ -179,9 +179,10 @@ On both markets, the 95% interval of the model's difference from the guess, and 
 "Leaders" are the teams ahead at half-time in 3,197 of those matches. They won 72.9% of them (71.4% to 74.5%).
 
 **What these results don't show**
-- **Leading teams are still somewhat overrated**, even with the adjustment. With Pinnacle's odds the remaining error is clearly above zero. With the goals model its interval just includes zero.
+- **Leading teams may still be somewhat overrated**, even with the adjustment. With Pinnacle's odds the remaining error is clearly above zero. With the goals model its interval just includes zero.
 - **Only half-time was tested.** At any other minute the adjustment is an assumption.
 - **These seasons are now used up.** Changing the model because of these numbers and scoring it on the same seasons again would be tuning on the exam. A fair test of the next change needs matches that haven't been looked at yet.
+- **The exam isn't perfectly untouched.** The original prior SD and the 20-match limit were informed by a trial fit on all the files, including the exam seasons. No predictions were scored then.
 
 ## Tech stack
 
