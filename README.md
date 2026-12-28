@@ -211,6 +211,7 @@ backend/
       backtest.py     walk-forward predictions of past matches
       backtest_report.py  compares the forecasts and returns totals
       second_half.py  goals after half-time by half-time state (a measurement)
+      match_stats.py  gaps and odd values in the files' match statistics
     data/          the OddsPapi client (the only code that talks to it) and its caching,
                    the Football-Data file readers, fitted models, live scores, each match's source,
                    the backtest's results file and exam lock
@@ -321,12 +322,20 @@ At any time, on the tuning seasons only:
 python -m scripts.backtest second-half   # goals and results after half-time by half-time score; prints, saves nothing
 ```
 
+To see how complete the match statistics in the files are (shots, corners, cards), at any time:
+
+```bash
+python -m scripts.check_match_stats   # counts gaps and odd values, compares seasons; prints, saves nothing
+```
+
+It never looks at goals from 2025/26 on, because those seasons are kept for testing a later machine-learning model.
+
 `tune` and `exam` use most of your processor's cores and should take a few minutes at most. The results appear on the Model Lab tab. They hold totals only (no matches, odds or team ratings) and stay in `backend/data/backtest_results.json`, which is git-ignored. After importing newer results you can run `exam` again with the same settings to extend the newer seasons. The backtest never changes the app's own settings.
 
 ## Tests
 
 ```bash
-cd backend && pytest                       # about 610 tests, including property-based tests
+cd backend && pytest                       # about 630 tests, including property-based tests
 cd frontend && npx tsc -b && npm run lint  # type-check and lint
 ```
 
