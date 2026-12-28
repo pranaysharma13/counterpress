@@ -115,7 +115,9 @@ def test_a_match_without_statistics_is_left_out_but_still_predicted(league, rati
 
 def test_later_numbers_never_change_an_earlier_rating(league, ratings):
     scored = scored_matches(league.matches, SCORED)
-    day = scored[len(scored) // 2].result.day
+    # In the middle of a season, so its average could give the rest of it away.
+    day = scored[len(scored) * 3 // 4].result.day
+    assert min(m.result.day for m in scored if m.season == "1920") < day
     changed = {k: ({"Shots": (40, 1), "On target": (0, 9), "Corners": (0, 0)} if k[0] >= day else v)
                for k, v in league.stats.items()}
     later = [m if m.result.day < day else replace(m, result=replace(m.result, home_goals=9, away_goals=0)) for m in league.matches]
