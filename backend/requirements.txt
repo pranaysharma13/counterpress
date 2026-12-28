@@ -2,6 +2,9 @@ fastapi>=0.115
 uvicorn[standard]>=0.30
 numpy>=2.0
 scipy>=1.14
+# Pinned exactly, unlike the rest: the lock on `python -m scripts.ml test` includes the version, and
+# the test may be run months after `choose`. Another version could train slightly different models.
+scikit-learn==1.10.0
 sqlalchemy>=2.0
 
 # testing
