@@ -72,10 +72,12 @@ USED_INPUTS: dict[Kind, tuple[int, ...]] = {
 }
 
 # What `choose` tries. The half-life is how long until a match's shots count half, the same for all
-# three statistics. 373 days is the goals model's own.
-HALF_LIVES = (90, 180, 373)
-# How hard the regression's weights are pulled towards 0. The lowest is practically no pull.
-ALPHAS = (0.01, 0.1, 1.0)
+# three statistics. All are shorter than the goals model's 373 days: there are many more shots than
+# goals, so fewer matches are needed to see how strong a team is now.
+HALF_LIVES = (30, 45, 60, 90, 180)
+# How hard the regression's weights are pulled towards 0. The lowest is practically no pull, so the
+# step from 0.01 to 0.001 shows whether there is anything left to gain from pulling less.
+ALPHAS = (0.001, 0.01, 0.1)
 TREES_AND_LEAVES = ((100, 4), (200, 4), (400, 4), (200, 8))
 
 REGRESSION_FIXED: dict[str, Any] = {"solver": "newton-cholesky", "tol": 1e-8, "max_iter": 1000}

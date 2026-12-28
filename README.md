@@ -202,7 +202,7 @@ Their expected goals go through the same score table as the goals model's, with 
 
 **How it's kept honest**
 - **Nothing knows the future.** Every input is worked out from earlier matches only, also in the rows used for training. The models are retrained at the start of each month, on matches before that month. The first season only feeds the ratings.
-- **`choose` builds, `test` judges.** `choose` tries 24 settings on 2019/20 to 2024/25 and never opens a later file. It picks by match-result plus over/under 2.5 log loss, and takes boosting only if it is clearly better than the regression. Its scores are flattering, because the same matches pick the model and score it.
+- **`choose` builds, `test` judges.** `choose` tries 38 settings on 2019/20 to 2024/25 and never opens a later file. It picks by match-result plus over/under 2.5 log loss, and takes boosting only if it is clearly better than the regression. Its scores are flattering, because the same matches pick the model and score it.
 - **The rule was fixed in advance.** On 2025/26 and later, switch from the goals model only if (a) the whole 95% interval of the match-result log loss difference is below 0, and (b) over/under 2.5 isn't clearly worse, meaning its whole interval isn't above 0.
 - **The test is locked.** It saves its settings, scikit-learn's version included, before it scores anything, and refuses to run again with different ones unless you add `--different-settings`, which stays on record. It also saves its last match, and a rerun never goes past it. Otherwise every rerun would be another look at a growing test. A run that crashes costs nothing: the next one scores the same matches.
 
@@ -367,11 +367,11 @@ It never looks at goals from 2025/26 on, because those seasons are kept for test
 Needs the same files as the backtest, and `test` also needs those from 2025/26 on. From `backend/`:
 
 ```bash
-python -m scripts.ml choose   # tries 24 settings on 2019/20 to 2024/25 and saves the best model's settings
+python -m scripts.ml choose   # tries 38 settings on 2019/20 to 2024/25 and saves the best model's settings
 python -m scripts.ml test     # scores that model ONCE on 2025/26 and later
 ```
 
-`choose` should take 3 to 5 minutes on a recent laptop and `test` 1 to 2, using most of its cores. They print their results and save totals in `backend/data/ml_results.json`, which is git-ignored. Deleting that file removes the test's lock too. If `test` says that another version of scikit-learn is installed, install the one it names: a different version could train slightly different models.
+`choose` should take 4 to 7 minutes on a recent laptop and `test` 1 to 2, using most of its cores. They print their results and save totals in `backend/data/ml_results.json`, which is git-ignored. Deleting that file removes the test's lock too. If `test` says that another version of scikit-learn is installed, install the one it names: a different version could train slightly different models.
 
 ## Tests
 

@@ -207,16 +207,17 @@ def test_picks_on_both_markets_together():
 
 
 def test_edges_of_the_range():
-    assert edges(Candidate("regression", 90, 1.0)) == ["half_life", "alpha"]
-    assert edges(Candidate("regression", 180, 0.01)) == []         # practically no pull: nothing below it
-    assert edges(Candidate("boosting", 373, trees=400, leaves=4)) == ["half_life", "trees"]
-    assert edges(Candidate("boosting", 180, trees=200, leaves=8)) == edges(Candidate("no_shots", alpha=0.1)) == []
+    assert edges(Candidate("regression", 30, 0.1)) == ["half_life", "alpha"]
+    assert edges(Candidate("regression", 90, 0.001)) == []         # practically no pull: nothing below it
+    assert edges(Candidate("boosting", 180, trees=400, leaves=4)) == ["half_life", "trees"]
+    assert edges(Candidate("boosting", 45, trees=200, leaves=8)) == edges(Candidate("no_shots", alpha=0.01)) == []
 
 
 def test_what_is_tried():
     tried = candidates()
-    assert len(tried) == len(set(tried)) == 9 + 3 + 12
-    assert {c.half_life for c in tried if c.kind != "no_shots"} == {90, 180, 373}
+    assert len(tried) == len(set(tried)) == 15 + 3 + 20
+    assert {c.half_life for c in tried if c.kind != "no_shots"} == {30, 45, 60, 90, 180}
+    assert {c.alpha for c in tried if c.kind != "boosting"} == {0.001, 0.01, 0.1}
     assert all(Candidate.from_json(c.to_json()) == c for c in tried)
 
 
