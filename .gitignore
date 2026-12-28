@@ -25,6 +25,8 @@ backend/data/oddspapi_samples/
 backend/data/football_data/
 # Backtest results: totals computed from those files, so they stay private too.
 backend/data/backtest_results.json*
+# The same for the machine-learning model's choice and test.
+backend/data/ml_results.json*
 # The same files while they wait in the repo root to be imported (root only, not subfolders).
 /*.csv
 

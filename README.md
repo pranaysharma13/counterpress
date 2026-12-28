@@ -184,9 +184,36 @@ On both markets, the 95% interval of the model's difference from the guess, and 
 - **These seasons are now used up.** Changing the model because of these numbers and scoring it on the same seasons again would be tuning on the exam. A fair test of the next change needs matches that haven't been looked at yet.
 - **The exam isn't perfectly untouched.** The original prior SD and the 20-match limit were informed by a trial fit on all the files, including the exam seasons. No predictions were scored then.
 
+### Machine learning: do shots say more than goals?
+
+Goals are rare, so luck blurs any rating based on them. Teams have many more shots, so shots may show sooner how strong a team is. `python -m scripts.ml` asks whether shots, shots on target and corners predict goals better than past scores alone. It isn't used by the app, and it hasn't been tested on real matches yet, so there are no results here.
+
+**Shot ratings.** Each number is divided by its league's average for that season so far, home and away teams separately, so 1.2 means "20% more than usual" however a file counts shots. Then every team gets an attack and a defence rating per statistic, fitted like the goals model but without the Dixon-Coles correction. The belief about teams is the goals model's too (average, give or take about a third). How strongly ratings are pulled towards average also depends on how noisy a statistic is, which is measured: fit once, see how far the matches scatter around the fit, divide every match's weight by that, and fit again.
+
+**The models.** There is one row per team per match, and the target is that team's goals. The inputs are the goals model's expected goals, the three expected statistics, home or away, and how much history both teams have. No odds are used.
+
+| Model | What it's for |
+|---|---|
+| Poisson regression | a weighted sum of the inputs |
+| The same without the three statistics | shows whether any gain comes from the shots |
+| Gradient boosting (many small decision trees) | can find bends and combinations that a sum can't |
+
+Their expected goals go through the same score table as the goals model's, with the same $\rho$.
+
+**How it's kept honest**
+- **Nothing knows the future.** Every input is worked out from earlier matches only, also in the rows used for training. The models are retrained at the start of each month, on matches before that month. The first season only feeds the ratings.
+- **`choose` builds, `test` judges.** `choose` tries 24 settings on 2019/20 to 2024/25 and never opens a later file. It picks by match-result plus over/under 2.5 log loss, and takes boosting only if it is clearly better than the regression. Its scores are flattering, because the same matches pick the model and score it.
+- **The rule was fixed in advance.** On 2025/26 and later, switch from the goals model only if (a) the whole 95% interval of the match-result log loss difference is below 0, and (b) over/under 2.5 isn't clearly worse, meaning its whole interval isn't above 0.
+- **The test is locked.** It saves its settings, scikit-learn's version included, before it scores anything, and refuses to run again with different ones unless you add `--different-settings`, which stays on record. It also saves its last match, and a rerun never goes past it. Otherwise every rerun would be another look at a growing test. A run that crashes costs nothing: the next one scores the same matches.
+
+**Limits**
+- **"Keep" would mean "no gain shown", not "shots don't help".** One or two seasons are few matches, so a real but small gain can easily be missed. `choose` prints how precise the test would be.
+- The test seasons aren't fully untouched. The backtest already scored the goals model on them, and their average numbers of shots have been looked at. No model that uses shots has been scored on them.
+- Dividing by a season's average fixes the level, not the meaning. If a season didn't count blocked shots, its ratings still measure something slightly different.
+
 ## Tech stack
 
-- **Backend:** Python, FastAPI, Pydantic, SQLAlchemy 2.0 with SQLite, NumPy and SciPy
+- **Backend:** Python, FastAPI, Pydantic, SQLAlchemy 2.0 with SQLite, NumPy, SciPy and scikit-learn
 - **Frontend:** React 19, TypeScript, Vite, React Router
 - **Testing:** pytest and Hypothesis (backend); TypeScript type-checking (`tsc`) and ESLint (frontend)
 
@@ -212,14 +239,17 @@ backend/
       backtest_report.py  compares the forecasts and returns totals
       second_half.py  goals after half-time by half-time state (a measurement)
       match_stats.py  gaps and odd values in the files' match statistics
+      shot_ratings.py  team ratings from shots, shots on target and corners
+      ml_model.py     machine-learning models of goals, retrained month by month
+      ml_report.py    chooses between them, and the rule for switching
     data/          the OddsPapi client (the only code that talks to it) and its caching,
                    the Football-Data file readers, fitted models, live scores, each match's source,
-                   the backtest's results file and exam lock
+                   the results files of the backtest and the machine-learning model, and their locks
     api/           thin FastAPI routes (bet slip, exposure, optimizer, markets, probabilities, model lab, calculator)
     models.py      SQLAlchemy tables: matches, bets, legs (money in cents), OddsPapi cache,
                    fitted models, probability settings, live scores
-  scripts/         import_football_data.py, fit_models.py, backtest.py, and capture_oddspapi.py
-                   (a one-off sample capture; its output is git-ignored)
+  scripts/         import_football_data.py, fit_models.py, backtest.py, check_match_stats.py, ml.py,
+                   and capture_oddspapi.py (a one-off sample capture; its output is git-ignored)
   tests/           pytest + Hypothesis
 frontend/
   src/
@@ -229,7 +259,7 @@ frontend/
 
 ## Running it locally
 
-You need Python 3.10+ (tested on 3.13 and 3.14) and a current Node.js LTS.
+You need Python 3.12 or newer (scikit-learn 1.10 requires it; tested on 3.14) and a current Node.js LTS.
 
 **Backend** (http://localhost:8000):
 
@@ -304,7 +334,7 @@ The goals model is fitted on historical results from [Football-Data.co.uk](https
    python -m scripts.fit_models
    ```
 
-The app reads only dates, teams, and full-time and half-time goals. The odds columns are read by the backtest alone. Football-Data has no Champions League files, so Champions League matches use prices from the Markets tab only.
+The app reads only dates, teams, and full-time and half-time goals. The odds are read only by the backtest and the machine-learning commands, and the match statistics only by those and the data check below. Football-Data has no Champions League files, so Champions League matches use prices from the Markets tab only.
 
 ### Backtest (optional)
 
@@ -332,10 +362,21 @@ It never looks at goals from 2025/26 on, because those seasons are kept for test
 
 `tune` and `exam` use most of your processor's cores and should take a few minutes at most. The results appear on the Model Lab tab. They hold totals only (no matches, odds or team ratings) and stay in `backend/data/backtest_results.json`, which is git-ignored. After importing newer results you can run `exam` again with the same settings to extend the newer seasons. The backtest never changes the app's own settings.
 
+### Machine-learning model (optional)
+
+Needs the same files as the backtest, and `test` also needs those from 2025/26 on. From `backend/`:
+
+```bash
+python -m scripts.ml choose   # tries 24 settings on 2019/20 to 2024/25 and saves the best model's settings
+python -m scripts.ml test     # scores that model ONCE on 2025/26 and later
+```
+
+`choose` should take 3 to 5 minutes on a recent laptop and `test` 1 to 2, using most of its cores. They print their results and save totals in `backend/data/ml_results.json`, which is git-ignored. Deleting that file removes the test's lock too. If `test` says that another version of scikit-learn is installed, install the one it names: a different version could train slightly different models.
+
 ## Tests
 
 ```bash
-cd backend && pytest                       # about 630 tests, including property-based tests
+cd backend && pytest                       # about 680 tests, including property-based tests
 cd frontend && npx tsc -b && npm run lint  # type-check and lint
 ```
 
@@ -345,12 +386,13 @@ The testing approach is to **check clever code against a brute-force version of 
 - **Optimizer:** the LP is cross-checked against the closed-form hedge calculator. For one bet against its exact opposite, "Protect me" must equal the full hedge and "Guarantee at least" must equal `hedge_for_floor`, to the cent. A property test also checks that the LP's worst case is never beaten by a grid search over stakes in \$0.50 steps.
 - **Probabilities:** the goals model is fitted on simulated seasons with known strengths and must recover them, and its gradient is checked against finite differences. The market solver must recover the expected goals that generated its input. Scenario probabilities must sum to 1, and expected P/L must match a brute-force sum over raw scores, before kick-off and from a live score. No real results are used in any test.
 - **Backtest:** rewriting every result from a given day on must not change any prediction up to and including that day. On simulated leagues, the true probabilities must beat the model and the model must beat the naive guess. Bootstrap intervals are compared with redrawing the weeks one by one. In a simulated league where leading teams score 0.8 times as much after half-time, the measurement must find about 0.8, and about 1 where the score has no effect.
+- **Machine learning:** in simulated leagues where shots reveal how strong a team is, the regression with shots must clearly beat the one without, and where shots are only a habit it must not. Rewriting every goal and statistic from a given day on must not change any forecast up to and including that day, and multiplying a season's shots by a constant must change nothing at all. The rule and the lock are tested in every combination, and a test that crashes must be able to finish on the same matches.
 - **No network in tests:** the OddsPapi client takes the function that performs HTTP requests as a parameter, so tests pass in a fake. That also lets them check that a fake API key never appears in any response or log line, even when an error message contains the full URL.
 - **No silent changes:** a golden-file test pins the exposure output to what it was before the optimizer refactor (the newer `probability` block is left out of the comparison).
 
 ## Roadmap
 
-- **Outcome predictor:** a machine-learning model for match outcomes, compared with the goals model.
+- **Machine-learning model:** built, not yet tested on real matches (see [Machine learning](#machine-learning-do-shots-say-more-than-goals)). It goes into the app only if it passes its test.
 - **Hedge timing:** reinforcement learning to explore *when* to hedge during a match, not just how much.
 
 ## Disclaimer

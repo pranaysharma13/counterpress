@@ -1,6 +1,6 @@
 """Made-up leagues with known strengths, so tests know the TRUE probability of every match.
 
-Teams, results and odds are all invented here. `write_files` saves them with the same column
+Teams, results, odds and match statistics are all invented here. `write_files` saves them with the same column
 names as Football-Data.co.uk's files.
 """
 
@@ -10,16 +10,21 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Literal
 
 import numpy as np
 
 from app.core.backtest import TOTAL_LINE, BacktestMatch, read_prices, sources_for
 from app.core.goals_model import MatchResult, score_matrix
 from app.core.implied_goals import table_probabilities
+from app.core.match_stats import STATS
+from app.core.shot_ratings import MatchKey, MatchStats
 from app.data.backtest_data import ODDS_COLUMNS
 from app.data.football_data import LEAGUES
 
 FIRST_HALF_SHARE = 0.45
+# Per statistic: an average home and away team's number, and how strongly it follows a team's strength.
+SHOTS = {"Shots": (13.0, 11.0, 0.8), "On target": (4.8, 4.0, 1.0), "Corners": (5.5, 4.5, 0.5)}
 MARGIN = {"pinnacle": 1.025, "average": 1.06}
 NOISE = {"pinnacle": 0.02, "average": 0.05}    # how far each source's goals are from the truth
 
@@ -29,24 +34,33 @@ class FakeLeague:
     matches: list[BacktestMatch]
     truth: dict[tuple[date, str, str], np.ndarray]     # [home, draw, away, over 2.5]
     cells: list[dict[str, str]]                        # the same matches as rows of a file
+    stats: dict[MatchKey, MatchStats]
+    strength: dict[MatchKey, tuple[float, float]]      # log(true expected goals / average), home and away
 
 
 def fake_league(
     seasons: Sequence[str], teams: int = 10, seed: int = 0, prefix: str = "Team", promoted: int = 1, meetings: int = 1,
     leaders_score: float = 1.0, push: float = 1.0, push_lasts: bool = False,
+    shots: Literal["strength", "habit"] = "strength", new_strengths: bool = False,
 ) -> FakeLeague:
     """Everyone plays everyone home and away `meetings` times, one round a week. Each summer
     `promoted` teams that have never played before replace the last ones.
 
     A team leading at half-time scores `leaders_score` times as much as usual after it. A team
     behind at half-time scores `push` times as much, until it equalises or, with `push_lasts`, until
-    the end. The odds and `truth` don't know about either, so `truth` is only true when both are 1."""
+    the end. The odds and `truth` don't know about either, so `truth` is only true when both are 1.
+
+    Shots follow the teams' `strength`, or only a `habit` that has nothing to do with goals. With
+    `new_strengths`, every team's strength is drawn again each summer, so old goals mislead."""
     rng = np.random.default_rng(seed)
+    # A second generator, so the statistics never change which goals and odds a seed gives.
+    stats_rng = np.random.default_rng([seed, 1])
+    habit: dict[str, tuple[float, float]] = {}
     names = [f"{prefix} {i:02d}" for i in range(teams)]
     attack = dict(zip(names, rng.normal(0, 0.3, teams)))
     defence = dict(zip(names, rng.normal(0, 0.25, teams)))
     next_name = teams
-    matches, truth, cells = [], {}, []
+    matches, truth, cells, stats, strength = [], {}, [], {}, {}
     for number, season in enumerate(seasons):
         if number:
             for _ in range(promoted):
@@ -55,6 +69,9 @@ def fake_league(
                 names.insert(0, new)
                 # A little weaker than average, as promoted teams usually are.
                 attack[new], defence[new] = rng.normal(-0.2, 0.1), rng.normal(-0.2, 0.1)
+            if new_strengths:
+                attack = dict(zip(names, rng.normal(0, 0.3, teams)))
+                defence = dict(zip(names, rng.normal(0, 0.25, teams)))
         day = date(2000 + int(season[:2]), 8, 11)
         for round_number, pairs in enumerate(_rounds(names) * meetings):
             for i, (home, away) in enumerate(pairs):
@@ -76,6 +93,16 @@ def fake_league(
                     odds = [1 / (x * MARGIN[source]) for x in (p[0], p[1], p[2], p[3], 1 - p[3])]
                     columns = ODDS_COLUMNS[(source, "result")] + ODDS_COLUMNS[(source, "over_under")]
                     row |= {c: f"{max(1.01, o):.2f}" for c, o in zip(columns, odds)}
+                for team in (home, away):
+                    habit.setdefault(team, tuple(stats_rng.normal(0, 0.3, 2)))
+                key = (kickoff_day, home, away)
+                strength[key] = attack[home] - defence[away], attack[away] - defence[home]
+                edge = (strength[key] if shots == "strength"
+                        else (habit[home][0] - habit[away][1], habit[away][0] - habit[home][1]))
+                stats[key] = {name: tuple(int(stats_rng.poisson(average * math.exp(power * e)))
+                                          for average, e in zip(averages, edge))
+                              for name, (*averages, power) in SHOTS.items()}
+                row |= {c: str(n) for name in SHOTS for c, n in zip(STATS[name], stats[key][name])}
                 cells.append({"season": season, **row})
                 truth[(kickoff_day, home, away)] = table_probabilities(score_matrix(lam, mu).probs, TOTAL_LINE)
                 half_time = int(early[0]), int(early[1])
@@ -84,7 +111,7 @@ def fake_league(
                     {key: read_prices([row[c] for c in columns])
                      for key, columns in ODDS_COLUMNS.items() if key[0] in sources_for(season)},
                 ))
-    return FakeLeague(matches, truth, cells)
+    return FakeLeague(matches, truth, cells, stats, strength)
 
 
 def _with_a_push(
