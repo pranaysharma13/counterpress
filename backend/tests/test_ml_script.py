@@ -34,7 +34,7 @@ def run(command, files, results, *flags, workers=1):
 
 @pytest.fixture(scope="module")
 def chosen_results(files, tmp_path_factory):
-    """`choose` with three candidates instead of 24, while every later file is garbage."""
+    """`choose` with three candidates instead of 38, while every later file is garbage."""
     folder, path = tmp_path_factory.mktemp("garbage") / "files", tmp_path_factory.mktemp("results") / "ml.json"
     shutil.copytree(files, folder)
     for season in TEST:
@@ -132,7 +132,7 @@ def test_choose_again_with_two_workers_gives_the_same(files, tested, tmp_path, m
 
 def test_a_pick_on_the_edge_is_pointed_out(capsys):
     script.print_edges({"regression": ["half_life", "alpha"], "no_shots": [], "boosting": ["trees"]},
-                       {"regression": Candidate("regression", 90, 1.0), "boosting": Candidate("boosting", 180, trees=400, leaves=4)})
+                       {"regression": Candidate("regression", 30, 0.1), "boosting": Candidate("boosting", 90, trees=400, leaves=4)})
     first, second = capsys.readouterr().out.splitlines()
     assert "the half-life and the strength are on the edge" in first and "the number of trees is on the edge" in second
 
