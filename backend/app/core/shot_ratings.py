@@ -42,6 +42,7 @@ from app.core.goals_model import FitData, loss_and_gradient
 
 STATISTICS = ("Shots", "On target", "Corners")    # names from match_stats.STATS
 
+Team = int | str    # a number while fitting, a name afterwards
 # (day, home, away) -> the statistics whose two numbers (home, away) could both be read.
 MatchKey = tuple[date, str, str]
 MatchStats = Mapping[str, tuple[int, int]]
@@ -63,11 +64,11 @@ class ShotRatingsError(ValueError):
 class Ratings:
     """Relative to average: 0 is average. Teams that aren't listed have no history."""
 
-    attack: dict[int, float]
-    defence: dict[int, float]
+    attack: dict[Team, float]
+    defence: dict[Team, float]
     noise: float
 
-    def log_expected(self, home: int, away: int) -> tuple[float, float]:
+    def log_expected(self, home: Team, away: Team) -> tuple[float, float]:
         """log(expected / average) for each side. The base and the home advantage are left out:
         after normalising, an average home team and an average away team both stand at 1."""
         return (self.attack.get(home, 0.0) - self.defence.get(away, 0.0),
@@ -115,44 +116,62 @@ def fit_ratings(relative: np.ndarray, home: np.ndarray, away: np.ndarray, weight
     return Ratings(dict(zip(teams.tolist(), attack.tolist())), dict(zip(teams.tolist(), defence.tolist())), used)
 
 
+class ShotHistory:
+    """One league's statistics as arrays, ready to rate its teams for any day."""
+
+    def __init__(self, matches: Sequence[BacktestMatch], stats: Mapping[MatchKey, MatchStats]) -> None:
+        # The same order as matches_before's, so the matches before a day are the first ones here.
+        ordered = scored_matches(matches, {m.season for m in matches})
+        self.teams = sorted({t for m in ordered for t in (m.result.home, m.result.away)})
+        number = {name: i for i, name in enumerate(self.teams)}
+        self.home = np.array([number[m.result.home] for m in ordered])
+        self.away = np.array([number[m.result.away] for m in ordered])
+        self.season = np.array([m.season for m in ordered])
+        self.day = np.array([m.result.day.toordinal() for m in ordered])
+        unknown = (math.nan, math.nan)
+        self.numbers = {
+            name: np.array([stats.get((m.result.day, m.result.home, m.result.away), {}).get(name, unknown)
+                            for m in ordered], dtype=float).reshape(-1, 2)
+            for name in STATISTICS
+        }
+
+    def ratings_for(self, day: date, half_life_days: float) -> dict[str, Ratings]:
+        """Per statistic, from the matches strictly before `day`. How much one counts depends on its
+        age on that day. A match without a statistic teaches that statistic nothing."""
+        earlier = int(np.searchsorted(self.day, day.toordinal()))    # the first match ON the day
+        weights = 0.5 ** ((day.toordinal() - self.day[:earlier]) / half_life_days)
+        fitted = {}
+        for name in STATISTICS:
+            known = np.flatnonzero(np.isfinite(self.numbers[name][:earlier]).all(axis=1))
+            relative = normalise(self.numbers[name][known], self.season[known])
+            usable = np.isfinite(relative).all(axis=1)
+            known = known[usable]
+            try:
+                found = fit_ratings(relative[usable], self.home[known], self.away[known], weights[known])
+            except ShotRatingsError as exc:
+                raise ShotRatingsError(f"{name} before {day}: {exc}") from exc
+            attack, defence = ({self.teams[int(i)]: v for i, v in side.items()} for side in (found.attack, found.defence))
+            fitted[name] = Ratings(attack, defence, found.noise)
+        return fitted
+
+
+def log_expected(ratings: Mapping[str, Ratings], home: str, away: str) -> np.ndarray:
+    """log(expected / average) as [home or away, statistic]."""
+    return np.array([ratings[name].log_expected(home, away) for name in STATISTICS]).T
+
+
 def run_shot_ratings(
     matches: Sequence[BacktestMatch], stats: Mapping[MatchKey, MatchStats],
     seasons: Collection[str], half_life_days: float,
 ) -> np.ndarray:
     """Walk forward through one league: log(expected / average) as [match, home or away, statistic],
-    in the order of `scored_matches`.
-
-    A match without a statistic teaches that statistic nothing, but is still predicted.
-    """
-    # The same order as walk_forward's, so the matches before a day are the first ones here.
-    ordered = scored_matches(matches, {m.season for m in matches})
-    team = {name: i for i, name in enumerate(sorted({t for m in ordered for t in (m.result.home, m.result.away)}))}
-    home = np.array([team[m.result.home] for m in ordered])
-    away = np.array([team[m.result.away] for m in ordered])
-    season = np.array([m.season for m in ordered])
-    day = np.array([m.result.day.toordinal() for m in ordered])
-    unknown = (math.nan, math.nan)
-    numbers = {
-        name: np.array([stats.get((m.result.day, m.result.home, m.result.away), {}).get(name, unknown)
-                        for m in ordered], dtype=float).reshape(-1, 2)
-        for name in STATISTICS
-    }
-
+    in the order of `scored_matches`. A match without statistics is still predicted."""
+    history = ShotHistory(matches, stats)
     rows = []
     for d in walk_forward(matches, seasons):
-        earlier = len(d.earlier)
-        weights = 0.5 ** ((d.day.toordinal() - day[:earlier]) / half_life_days)
-        fitted = []
-        for name in STATISTICS:
-            known = np.flatnonzero(np.isfinite(numbers[name][:earlier]).all(axis=1))
-            relative = normalise(numbers[name][known], season[known])
-            usable = np.isfinite(relative).all(axis=1)
-            known = known[usable]
-            try:
-                fitted.append(fit_ratings(relative[usable], home[known], away[known], weights[known]))
-            except ShotRatingsError as exc:    # one of thousands of fits: say which
-                raise ShotRatingsError(f"{name} before {d.day}, {d.today[0].result.home}'s league: {exc}") from exc
-        for m in d.today:
-            sides = [r.log_expected(team[m.result.home], team[m.result.away]) for r in fitted]
-            rows.append(np.array(sides).T)
+        try:
+            ratings = history.ratings_for(d.day, half_life_days)
+        except ShotRatingsError as exc:    # one of thousands of fits: say which
+            raise ShotRatingsError(f"{d.today[0].result.home}'s league, {exc}") from exc
+        rows.extend(log_expected(ratings, m.result.home, m.result.away) for m in d.today)
     return np.array(rows, dtype=float).reshape(-1, 2, len(STATISTICS))

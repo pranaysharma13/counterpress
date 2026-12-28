@@ -2,7 +2,7 @@
 more about the next match than past scores alone?
 
 ONE ROW PER TEAM PER MATCH. The target is the goals that team scored; the inputs are what was known
-before the match (INPUTS below). Every input is walk-forward, in the rows used for training too:
+before the match (INPUTS in shots_model.py). Every input is walk-forward, in the rows used for training too:
 a rating that already knew the match would look far more useful than it can be in real use.
 
 THREE MODELS, all of the average number of goals:
@@ -49,21 +49,13 @@ from app.core.backtest import (
 from app.core.goals_model import score_matrix
 from app.core.implied_goals import table_probabilities
 from app.core.shot_ratings import FIRST_NOISE, MIN_NOISE, PRIOR_SD, STATISTICS
+from app.core.shots_model import INPUTS, REGRESSION_FIXED, Weights, input_table
 
 Kind = Literal["regression", "no_shots", "boosting"]
 
 # The first season only feeds the ratings: before it there is nothing to rate teams by.
 RATINGS_ONLY = LEARNING[0]
 
-INPUTS = (
-    "log goals model",             # the goals model's expected goals, original settings
-    "log shots",                   # expected / average, from the shot ratings
-    "log on target",
-    "log corners",
-    "at home",                     # 1 or 0
-    "log history",                 # log(1 + the team's weighted matches)
-    "log opponent history",
-)
 SHOT_INPUTS = tuple(range(1, 1 + len(STATISTICS)))
 USED_INPUTS: dict[Kind, tuple[int, ...]] = {
     "regression": tuple(range(len(INPUTS))),
@@ -80,7 +72,6 @@ HALF_LIVES = (30, 45, 60, 90, 180)
 ALPHAS = (0.001, 0.01, 0.1)
 TREES_AND_LEAVES = ((100, 4), (200, 4), (400, 4), (200, 8))
 
-REGRESSION_FIXED: dict[str, Any] = {"solver": "newton-cholesky", "tol": 1e-8, "max_iter": 1000}
 BOOSTING_FIXED: dict[str, Any] = {
     "loss": "poisson",
     "learning_rate": 0.03,
@@ -166,18 +157,18 @@ class Rows:
     def in_seasons(self, seasons: Collection[str]) -> np.ndarray:
         return np.array([m.season in seasons for m in self.matches], dtype=bool)
 
+    def goals(self) -> np.ndarray:
+        """What the models learn to predict, in the order of `table`."""
+        return np.array([(m.result.home_goals, m.result.away_goals) for m in self.matches], dtype=float).T.ravel()
+
+    def days(self) -> np.ndarray:
+        return np.array([m.result.day.toordinal() for m in self.matches])
+
     def table(self, candidate: Candidate) -> np.ndarray:
         """[row, input]: all home teams first, then all away teams."""
         n = len(self.matches)
         shots = self.shots[candidate.half_life] if candidate.half_life is not None else np.zeros((n, 2, len(STATISTICS)))
-        sides = [
-            np.column_stack([
-                np.log(self.model_goals[:, side]), shots[:, side], np.full(n, 1.0 - side),
-                np.log1p(self.history[:, side]), np.log1p(self.history[:, 1 - side]),
-            ])
-            for side in (0, 1)
-        ]
-        return np.concatenate(sides)[:, USED_INPUTS[candidate.kind]]
+        return input_table(self.model_goals, shots, self.history)[:, USED_INPUTS[candidate.kind]]
 
 
 # ---------------------------------------------------------------------------
@@ -190,22 +181,33 @@ class MLRun:
     weights: dict[str, float] | None         # the last month's regression, per unit of each input
 
 
-def _fit(candidate: Candidate, inputs: np.ndarray, goals: np.ndarray) -> tuple[Any, Any]:
-    """(the model, how to prepare its inputs)."""
-    if candidate.kind == "boosting":
-        model = HistGradientBoostingRegressor(max_iter=candidate.trees, max_leaf_nodes=candidate.leaves, **BOOSTING_FIXED)
-        return model.fit(inputs, goals), lambda x: x      # trees don't care about an input's scale
-    # Standardised so that alpha pulls every weight equally hard. Learned from the training rows
-    # only: the average of all rows would already know something about the future.
+def _fit(candidate: Candidate, inputs: np.ndarray, goals: np.ndarray) -> Weights:
+    """The two regressions. Standardised so that alpha pulls every weight equally hard. Mean and
+    spread come from the training rows only: those of all rows would already know something about
+    the future."""
     scaler = StandardScaler().fit(inputs)
-    return PoissonRegressor(alpha=candidate.alpha, **REGRESSION_FIXED).fit(scaler.transform(inputs), goals), scaler.transform
+    model = PoissonRegressor(alpha=candidate.alpha, **REGRESSION_FIXED).fit(scaler.transform(inputs), goals)
+    return Weights.of(scaler.mean_, scaler.scale_, model.coef_, model.intercept_)
+
+
+def _known_before(days: np.ndarray, month: int) -> np.ndarray:
+    """The rows to learn from, in the order of `Rows.table`. `month` is its first day."""
+    known = np.tile(days < month, 2)
+    if not known.any():
+        raise ValueError(f"There are no matches before {date.fromordinal(month)} to learn from.")
+    return known
+
+
+def train_weights(rows: Rows, candidate: Candidate, month: date) -> Weights:
+    """For the app: what `run_candidate` learns for the matches of the month starting on this day."""
+    with threadpool_limits(limits=1):    # as below
+        known = _known_before(rows.days(), month.toordinal())
+        return _fit(candidate, rows.table(candidate)[known], rows.goals()[known])
 
 
 def run_candidate(rows: Rows, seasons: Collection[str], candidate: Candidate) -> MLRun:
     """Forecast every match of `seasons`, retraining at the start of each month."""
-    inputs = rows.table(candidate)
-    goals = np.array([(m.result.home_goals, m.result.away_goals) for m in rows.matches], dtype=float).T.ravel()
-    days = np.array([m.result.day.toordinal() for m in rows.matches])
+    inputs, goals, days = rows.table(candidate), rows.goals(), rows.days()
     first_of_month = np.array([m.result.day.replace(day=1).toordinal() for m in rows.matches])
     scored = rows.in_seasons(seasons)
 
@@ -215,16 +217,17 @@ def run_candidate(rows: Rows, seasons: Collection[str], candidate: Candidate) ->
     # speed comes from running several candidates at once instead.
     with threadpool_limits(limits=1):
         for month in np.unique(first_of_month[scored]):
-            train = np.tile(days < month, 2)
-            if not train.any():
-                raise ValueError(f"There are no matches before {date.fromordinal(int(month))} to learn from.")
+            known = _known_before(days, int(month))
             now = np.tile(scored & (first_of_month == month), 2)
-            model, prepare = _fit(candidate, inputs[train], goals[train])
-            rates[now] = model.predict(prepare(inputs[now]))
-            if candidate.kind != "boosting":
-                scale = np.std(inputs[train], axis=0)
-                scale[scale == 0] = 1.0      # as StandardScaler does
-                weights = {INPUTS[i]: float(w) for i, w in zip(USED_INPUTS[candidate.kind], model.coef_ / scale)}
+            if candidate.kind == "boosting":    # trees don't care about an input's scale
+                model = HistGradientBoostingRegressor(max_iter=candidate.trees, max_leaf_nodes=candidate.leaves, **BOOSTING_FIXED)
+                rates[now] = model.fit(inputs[known], goals[known]).predict(inputs[now])
+                continue
+            learned = _fit(candidate, inputs[known], goals[known])
+            rates[now] = learned.goals(inputs[now])
+            scale = np.std(inputs[known], axis=0)
+            scale[scale == 0] = 1.0      # as StandardScaler does
+            weights = {INPUTS[i]: float(w) for i, w in zip(USED_INPUTS[candidate.kind], np.array(learned.weight) / scale)}
 
     lam, mu = rates.reshape(2, -1)[:, scored]
     rho = rows.rho[scored]
