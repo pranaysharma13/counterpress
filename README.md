@@ -34,6 +34,7 @@
 - **Model Lab**: how good the goals model has been on past seasons, from a backtest you run yourself.
   - Its log loss and Brier score next to a naive guess and the bookmakers' closing odds, on the same matches, with 95% intervals.
   - A calibration chart, a check of the in-play numbers at half-time, and the grid of settings that was tried.
+  - The machine-learning model's test: does looking at shots predict better than past scores alone?
 - **Calculator**: odds converter, bookmaker margin (vig) with fair probabilities, and a closed-form hedge calculator for one bet against its opposite (full, partial, or "guarantee at least").
 
 ## How it works
@@ -186,7 +187,7 @@ On both markets, the 95% interval of the model's difference from the guess, and 
 
 ### Machine learning: do shots say more than goals?
 
-Goals are rare, so luck blurs any rating based on them. Teams have many more shots, so shots may show sooner how strong a team is. `python -m scripts.ml` asks whether shots, shots on target and corners predict goals better than past scores alone. It isn't used by the app, and it hasn't been tested on real matches yet, so there are no results here.
+Goals are rare, so luck blurs any rating based on them. Teams have many more shots, so shots may show sooner how strong a team is. `python -m scripts.ml` asks whether shots, shots on target and corners predict goals better than past scores alone. It passed its test on real matches (see [the results](#machine-learning-results)), but the app doesn't use it yet.
 
 **Shot ratings.** Each number is divided by its league's average for that season so far, home and away teams separately, so 1.2 means "20% more than usual" however a file counts shots. Then every team gets an attack and a defence rating per statistic, fitted like the goals model but without the Dixon-Coles correction. The belief about teams is the goals model's too (average, give or take about a third). How strongly ratings are pulled towards average also depends on how noisy a statistic is, which is measured: fit once, see how far the matches scatter around the fit, divide every match's weight by that, and fit again.
 
@@ -206,9 +207,39 @@ Their expected goals go through the same score table as the goals model's, with 
 - **The rule was fixed in advance.** On 2025/26 and later, switch from the goals model only if (a) the whole 95% interval of the match-result log loss difference is below 0, and (b) over/under 2.5 isn't clearly worse, meaning its whole interval isn't above 0.
 - **The test is locked.** It saves its settings, scikit-learn's version included, before it scores anything, and refuses to run again with different ones unless you add `--different-settings`, which stays on record. It also saves its last match, and a rerun never goes past it. Otherwise every rerun would be another look at a growing test. A run that crashes costs nothing: the next one scores the same matches.
 
+#### Machine learning results
+
+**The regression with shots passed its test, so the conclusion is: switch.** The test was run once, on every match in the files from 2025/26 to December 2026, in five leagues. These are overall scores. Brackets are 95% intervals.
+
+| Log loss (lower is better) | Match result | Over/under 2.5 |
+|---|---|---|
+| Goals model | 0.9898 | 0.6793 |
+| Regression without shots | 0.9905 | 0.6784 |
+| **Regression with shots** | 0.9849 | 0.6765 |
+| Market average, closing | 0.9730 | 0.6659 |
+| Matches | 2,495 | 2,496 |
+
+| Difference in log loss (below zero favours shots) | Match result | Over/under 2.5 |
+|---|---|---|
+| **With shots − goals model** (this one decides) | −0.0050 (−0.0087 to −0.0012) | −0.0028 (−0.0065 to +0.0008) |
+| With shots − without shots | −0.0057 (−0.0087 to −0.0025) | −0.0019 (−0.0054 to +0.0015) |
+| With shots − market average | +0.0119 (+0.0078 to +0.0160) | +0.0106 (+0.0053 to +0.0158) |
+
+The first two differences use all 2,496 matches. The log losses, and the difference from the market, leave out one match-result price with an implausible margin.
+
+- **Match results are clearly better, over/under 2.5 isn't clearly different.** That meets both parts of the rule.
+- **Shots are where the gain comes from.** On match results, the same regression without shots is clearly worse than the one with them. On over/under 2.5 the difference isn't clear.
+- **The model is still clearly behind the market** on both.
+- **How it was chosen:** the best of 38 settings on 10,707 matches. Boosting was clearly worse than the regression: +0.0029 (+0.0013 to +0.0044) on both log losses added up. These scores are flattering, because the same matches picked the models.
+
+**What these results don't show**
+- **The app doesn't use this model yet.** It passed, but it still has to be built in.
+- **The test seasons weren't fully untouched**, as explained under Limits below.
+- **These matches are now used up.** A fair test of the next change needs later ones.
+
 **Limits**
-- **"Keep" would mean "no gain shown", not "shots don't help".** One or two seasons are few matches, so a real but small gain can easily be missed. `choose` prints how precise the test would be.
-- The test seasons aren't fully untouched. The backtest already scored the goals model on them, and their average numbers of shots have been looked at. No model that uses shots has been scored on them.
+- About one and a half seasons are few matches, so how big the gain is stays uncertain. That's what the wide intervals say.
+- The test seasons weren't fully untouched. The backtest had already scored the goals model on them, and their average numbers of shots had been looked at. No model that uses shots had been scored on them.
 - Dividing by a season's average fixes the level, not the meaning. If a season didn't count blocked shots, its ratings still measure something slightly different.
 
 ## Tech stack
@@ -371,12 +402,12 @@ python -m scripts.ml choose   # tries 38 settings on 2019/20 to 2024/25 and save
 python -m scripts.ml test     # scores that model ONCE on 2025/26 and later
 ```
 
-`choose` should take 4 to 7 minutes on a recent laptop and `test` 1 to 2, using most of its cores. They print their results and save totals in `backend/data/ml_results.json`, which is git-ignored. Deleting that file removes the test's lock too. If `test` says that another version of scikit-learn is installed, install the one it names: a different version could train slightly different models.
+`choose` should take 4 to 7 minutes on a recent laptop and `test` 1 to 2, using most of its cores. They print their results and save totals in `backend/data/ml_results.json`, which is git-ignored. The Model Lab tab shows them. Deleting that file removes the test's lock too. If `test` says that another version of scikit-learn is installed, install the one it names: a different version could train slightly different models.
 
 ## Tests
 
 ```bash
-cd backend && pytest                       # about 680 tests, including property-based tests
+cd backend && pytest                       # about 700 tests, including property-based tests
 cd frontend && npx tsc -b && npm run lint  # type-check and lint
 ```
 
@@ -392,7 +423,7 @@ The testing approach is to **check clever code against a brute-force version of 
 
 ## Roadmap
 
-- **Machine-learning model:** built, not yet tested on real matches (see [Machine learning](#machine-learning-do-shots-say-more-than-goals)). It goes into the app only if it passes its test.
+- **Machine-learning model in the app:** the regression with shots passed its test (see [the results](#machine-learning-results)). Next, the app offers its probabilities in place of the goals model's.
 - **Hedge timing:** reinforcement learning to explore *when* to hedge during a match, not just how much.
 
 ## Disclaimer
