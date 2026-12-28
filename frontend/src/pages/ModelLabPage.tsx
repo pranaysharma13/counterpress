@@ -15,6 +15,7 @@ import type {
 import CalibrationChart from '../components/modellab/CalibrationChart'
 import {
   calibrationSentence,
+  codeMayHaveChanged,
   confidenceSentence,
   decisionSentence,
   droppedText,
@@ -31,14 +32,34 @@ import {
   tuningSentence,
   VERDICTS,
 } from '../components/modellab/labText'
+import MachineLearning from '../components/modellab/MachineLearning'
 import { ScoreTable } from '../components/modellab/ScoreTables'
+import SectionBoundary from '../components/modellab/SectionBoundary'
 import SettingsGrid from '../components/modellab/SettingsGrid'
 import { percent } from '../format'
 import { useResource } from '../useResource'
 
 type View = 'exam' | 'extra' | 'tuning'
 
+/** Two parts with a results file each, so a problem with one file never hides the other's results. */
 export default function ModelLabPage() {
+  return (
+    <div className="lab">
+      <nav className="lab-jump" aria-label="On this page">
+        <a href="#backtest">Goals model backtest</a>
+        <a href="#machine-learning">Machine learning</a>
+      </nav>
+      <SectionBoundary name="the backtest">
+        <Backtest />
+      </SectionBoundary>
+      <SectionBoundary name="the machine-learning model">
+        <MachineLearning />
+      </SectionBoundary>
+    </div>
+  )
+}
+
+function Backtest() {
   const { data, error } = useResource<ModelLab>('/api/model-lab')
   const [picked, setPicked] = useState<View | null>(null)
 
@@ -53,8 +74,8 @@ export default function ModelLabPage() {
   const current = views.find((v) => v.view === picked) ?? views[0]
 
   return (
-    <div className="lab">
-      <section className="card">
+    <>
+      <section className="card" id="backtest">
         <h2>How good is the goals model?</h2>
         <p className="hint">
           A backtest: for every past match, the model is fitted only on matches before that day, then its prediction is
@@ -119,14 +140,12 @@ export default function ModelLabPage() {
 
       {tuning && <TuningCard tuning={tuning} app={data.app_settings} />}
       {data.exam_runs.length > 0 && <RunsCard runs={data.exam_runs} />}
-    </div>
+    </>
   )
 }
 
 function ExamWarnings({ lab }: { lab: ModelLab }) {
   const runs = lab.exam_runs
-  const code = new Set(runs.map((r) => r.code.commit))
-  const changedCode = code.size > 1 || (runs.length > 1 && runs.some((r) => r.code.uncommitted_changes))
   const tunedAgain =
     lab.exam && lab.tuning && (lab.exam.tuned.xi !== lab.tuning.best.xi || lab.exam.tuned.prior_sd !== lab.tuning.best.prior_sd)
   return (
@@ -137,7 +156,7 @@ function ExamWarnings({ lab }: { lab: ModelLab }) {
           chosen because they did well on it.
         </p>
       )}
-      {changedCode && (
+      {codeMayHaveChanged(runs) && (
         <p className="note bad">
           The code changed, or may have changed, between exam runs. If the change touched the model, the later run was a
           second look at the exam.

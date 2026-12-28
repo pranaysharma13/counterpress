@@ -5,6 +5,7 @@ import type {
   BacktestReport,
   CalibrationOutcome,
   CalibrationSeries,
+  CodeVersion,
   ExamResults,
   Forecast,
   GoalsCheck,
@@ -43,6 +44,11 @@ export function seasonName(code: string): string {
 export function seasonRange(codes: string[]): string {
   const first = seasonName(codes[0])
   return codes.length === 1 ? first : `${first} to ${seasonName(codes[codes.length - 1])}`
+}
+
+/** Did the code change between two runs, or can't we be sure that it didn't? */
+export function codeMayHaveChanged(runs: { code: CodeVersion }[]): boolean {
+  return new Set(runs.map((r) => r.code.commit)).size > 1 || (runs.length > 1 && runs.some((r) => r.code.uncommitted_changes))
 }
 
 export function settingsText(s: ModelSettings): string {

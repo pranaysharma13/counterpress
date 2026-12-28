@@ -658,3 +658,76 @@ export interface ModelLab {
   exam_runs: ExamRun[]
   app_settings: ModelSettings // what the app uses now
 }
+
+// --- Model Lab (the machine-learning model) ------------------------------------------
+
+export type MlKind = 'regression' | 'no_shots' | 'boosting'
+export type MlForecast = MlKind | 'goals_model' | 'pinnacle' | 'average'
+export type MlMarket = 'result' | 'over_under'
+
+export interface MlDifference {
+  forecast: MlForecast
+  versus: MlForecast
+  log_loss: Interval // first minus second: below 0 = the first is better
+  verdict: SettingsComparison['verdict']
+}
+
+/** Per market, every forecast on the same matches. */
+export type MlComparison = Record<
+  MlMarket,
+  {
+    count: number
+    dropped: Record<string, number>
+    log_loss: Partial<Record<MlForecast, number>> // empty if no match counts
+    differences: MlDifference[]
+  }
+>
+
+export interface MlCandidate {
+  kind: MlKind
+  half_life: number | null // settings that don't apply to a kind are null
+  alpha: number | null
+  trees: number | null
+  leaves: number | null
+}
+
+export interface MlChoice {
+  ran_at: string
+  chosen: MlCandidate
+  no_shots: MlCandidate
+  seasons: string[]
+  count: number
+  candidates: (MlCandidate & { result: number; over_under: number; total: number; best_of_kind: boolean })[]
+  boosting_versus_regression: Interval
+  on_edge: Partial<Record<MlKind, ('half_life' | 'alpha' | 'trees')[]>>
+  comparison: MlComparison
+  weights: Record<string, number> // the regression with shots, per unit of each input
+}
+
+export interface MlTestPart {
+  every_match: MlComparison // no odds needed; the conclusion comes from this one
+  with_odds: MlComparison // only matches with complete market-average odds
+}
+
+export interface MlTest extends MlTestPart {
+  chosen: MlCandidate
+  last_match: string
+  decision: 'switch' | 'keep'
+  seasons: Record<string, MlTestPart>
+}
+
+export interface MlTestRun {
+  started_at: string
+  finished_at: string | null // null = stopped before the end
+  settings: { chosen: MlCandidate }
+  different_settings: boolean
+  different_matches: boolean
+  scope: { seasons: string[]; last_match: string }
+  code: CodeVersion
+}
+
+export interface MlResults {
+  choice: MlChoice | null
+  test: MlTest | null
+  test_runs: MlTestRun[]
+}
