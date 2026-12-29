@@ -1,5 +1,5 @@
 // Wording for the probability panel. Kept out of the components so they only export components.
-import type { MatchProbability, ProbabilityBlock, SourceChoice } from '../../api'
+import type { GoalModel, MatchProbability, ProbabilityBlock, SourceChoice } from '../../api'
 import { hoursAgo } from '../markets/marketsText'
 
 export const CHOICE_LABELS: Record<SourceChoice, string> = {
@@ -25,9 +25,22 @@ export function describeSource(m: MatchProbability, leagueName: (code: string) =
     return `Pinnacle odds: ${used}, fetched ${hoursAgo(m.market.hours_old)}${moved}`
   }
   if (m.model) {
-    return `${leagueName(m.model.league)} goals model: fitted ${day(m.model.fitted_at)}, results to ${day(m.model.data_through)}`
+    const { league, trained_at, trained_before, ratings_for, fitted_at, data_through } = m.model
+    if (trained_at && trained_before && ratings_for) {
+      return (
+        `${leagueName(league)} shots model: trained ${day(trained_at)} on matches before ${day(trained_before)}, ` +
+        `ratings for ${day(ratings_for)}, results to ${day(data_through)}`
+      )
+    }
+    return `${leagueName(league)} goals model: fitted ${day(fitted_at)}, results to ${day(data_through)}`
   }
   return 'No probabilities'
+}
+
+/** e.g. "Premier League: refitted Dec 28, 2026, ratings for Dec 28, 2026, results to Dec 27, 2026" */
+export function describeFit(m: GoalModel): string {
+  const ratings = m.fallback || !m.ratings_for ? '' : `, ratings for ${day(m.ratings_for)}`
+  return `${m.name}: refitted ${day(m.fitted_at)}${ratings}, results to ${day(m.data_through)}`
 }
 
 /** One line per match without a source, e.g. "Reds vs Blues has kicked off: ..." */

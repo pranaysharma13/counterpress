@@ -24,8 +24,9 @@ export default function MachineLearning() {
       <section className="card" id="machine-learning">
         <h2>Machine learning: do shots predict goals better?</h2>
         <p className="hint">
-          A second model that also looks at shots, shots on target and corners. The app doesn’t use it yet: these are only
-          its results.
+          A second model that also looks at shots, shots on target and corners. The app uses the regression with shots
+          wherever a match’s source is “Model”, once <code>python -m scripts.train_ml</code> has been run. Without that, or for a
+          league without shots in its files, it uses the goals model and says so next to the match.
         </p>
         {error && <p className="error banner">{error}</p>}
         {!data && !error && <p className="muted">Loading…</p>}
@@ -119,6 +120,14 @@ function TestCard({ test }: { test: MlTest }) {
               of shots had been looked at.
             </li>
             <li>Closing odds know the line-ups and late news. The models don’t.</li>
+            <li>
+              Only forecasts from before kick-off were tested. In play, the app combines this model with its adjustment for who
+              is ahead, and that combination hasn’t been tested.
+            </li>
+            <li>
+              The test rates the teams again before every match day and trains again every month. The app is only as current as
+              your last import, refit and training, so real use will be a little worse.
+            </li>
           </ul>
         </details>
       </section>

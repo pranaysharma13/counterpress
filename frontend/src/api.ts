@@ -212,10 +212,22 @@ export interface MatchProbability {
     total_line: number | null // over/under line used; null = 1X2 only
     fit_error: number
   } | null
-  model: { league: string; fitted_at: string; data_through: string; low_confidence: string[] } | null
+  model: ModelDetails | null
   league: string | null // the saved league and teams, if any
   model_home_team: string | null
   model_away_team: string | null
+}
+
+export interface ModelDetails {
+  league: string
+  kind: 'shots' | 'goals' // goals = the fallback, and `fallback` says why
+  fitted_at: string // the refit
+  data_through: string
+  low_confidence: string[]
+  ratings_for: string | null // shots model only, like the next two
+  trained_at: string | null
+  trained_before: string | null // trained on matches before this day
+  fallback: string | null
 }
 
 export interface EventProbability {
@@ -270,10 +282,21 @@ export interface GoalModel {
   data_through: string
   match_count: number
   teams: { name: string; low_confidence: boolean }[] // current season only
+  ratings_for: string | null // the day the shots model's ratings are for
+  fallback: string | null // why this league uses the goals model instead of the shots model
+}
+
+export interface Training {
+  trained_at: string
+  trained_before: string // on matches before this day
+  match_count: number
+  last_match: string
+  new_matches: number // above 0: training again is due
 }
 
 export interface GoalModels {
   models: GoalModel[]
+  training: Training | null // null: never trained
   not_fitted: string[]
   min_weighted_matches: number
 }

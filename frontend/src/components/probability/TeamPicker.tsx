@@ -26,7 +26,7 @@ export default function TeamPicker({ m, models, onSave, onCancel }: Props) {
   const complete = value.league !== '' && value.home !== '' && value.away !== ''
 
   if (models.models.length === 0) {
-    return <p className="muted">Fit the goals model first (button below).</p>
+    return <p className="muted">Fit the model first (button below).</p>
   }
 
   const teamSelect = (side: 'home' | 'away', name: string) => (
