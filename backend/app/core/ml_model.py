@@ -37,7 +37,6 @@ from threadpoolctl import threadpool_limits
 from app.core.backtest import (
     BASELINE,
     FIRST_EXTRA,
-    LEARNING,
     MAX_MARGIN,
     MIN_MARGIN,
     TOTAL_LINE,
@@ -49,12 +48,9 @@ from app.core.backtest import (
 from app.core.goals_model import score_matrix
 from app.core.implied_goals import table_probabilities
 from app.core.shot_ratings import FIRST_NOISE, MIN_NOISE, PRIOR_SD, STATISTICS
-from app.core.shots_model import INPUTS, REGRESSION_FIXED, Weights, input_table
+from app.core.shots_model import INPUTS, RATINGS_ONLY, REGRESSION_FIXED, Weights, input_table
 
 Kind = Literal["regression", "no_shots", "boosting"]
-
-# The first season only feeds the ratings: before it there is nothing to rate teams by.
-RATINGS_ONLY = LEARNING[0]
 
 SHOT_INPUTS = tuple(range(1, 1 + len(STATISTICS)))
 USED_INPUTS: dict[Kind, tuple[int, ...]] = {

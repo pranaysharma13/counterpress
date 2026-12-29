@@ -16,13 +16,13 @@ from sqlalchemy.orm import Session
 
 from app.api.common import clean_text, get_now, load_all_bets, portfolio_bet
 from app.api.probability_block import ProbabilityOut, sources_out
-from app.core.goals_model import MIN_WEIGHTED_MATCHES, GoalsModelError
+from app.core.goals_model import MIN_WEIGHTED_MATCHES
 from app.core.in_play import DEFAULT_ADDED_TIME, MAX_ADDED_TIME, LiveScoreError, Phase
 from app.core.portfolio import MAX_GOALS, event_key, find_custom_events, open_bets_with_results
 from app.core.team_names import suggest_match
 from app.data import live_scores
 from app.data.football_data import DATA_DIR, LEAGUES, FootballDataError
-from app.data.goal_fits import StoredModel, fit_leagues, stored_models
+from app.data.goal_fits import RefitError, StoredModel, fit_leagues, stored_models
 from app.data.match_probabilities import Choice, event_estimates, match_probabilities
 from app.db import get_db
 from app.models import EventProbability, Match, MatchModel
@@ -138,7 +138,9 @@ def refit(db: Session = Depends(get_db), now: datetime = Depends(get_now), data_
     """Fit every league again from the imported CSVs (a few seconds, no downloads)."""
     try:
         return _models_out(fit_leagues(db, now, data_dir))
-    except (FootballDataError, GoalsModelError) as exc:
+    except RefitError as exc:
+        raise HTTPException(status_code=422, detail=f"{exc} All leagues keep what they had.") from exc
+    except FootballDataError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 

@@ -184,6 +184,32 @@ class GoalModelFit(Base):
     params_json: Mapped[str] = mapped_column(Text)
 
 
+class ShotsModelWeights(Base):
+    """What the shots model learned at the last training (app/core/shots_model.py). One row, id 1:
+    the weights are the same for all leagues."""
+
+    __tablename__ = "shots_model_weights"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    trained_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    month: Mapped[date] = mapped_column(Date)                         # learned from matches before this day
+    match_count: Mapped[int] = mapped_column(Integer)
+    last_match: Mapped[date] = mapped_column(Date)
+    params_json: Mapped[str] = mapped_column(Text)
+
+
+class ShotsModelRatings(Base):
+    """One league's ratings for the shots model, from the last refit. Next to `goal_models`, whose
+    fit is still needed: as the fallback, and for the matches that use Pinnacle's odds."""
+
+    __tablename__ = "shots_model_ratings"
+
+    league: Mapped[str] = mapped_column(String(4), primary_key=True)
+    fitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ratings_for: Mapped[date] = mapped_column(Date)                   # they use the matches before this day
+    params_json: Mapped[str] = mapped_column(Text)
+
+
 class MatchModel(Base):
     """How to get a match's score probabilities: which source, and its league and model teams."""
 

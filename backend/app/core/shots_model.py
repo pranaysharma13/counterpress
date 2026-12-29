@@ -20,12 +20,20 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import numpy as np
 
-from app.core.backtest import BASELINE, BacktestMatch, expected_goals, matches_before, model_for_day, weighted_matches
+from app.core.backtest import (
+    BASELINE,
+    LEARNING,
+    BacktestMatch,
+    expected_goals,
+    matches_before,
+    model_for_day,
+    weighted_matches,
+)
 from app.core.goals_model import GoalsModel
 from app.core.shot_ratings import (
     FIRST_NOISE,
@@ -43,6 +51,9 @@ from app.core.shot_ratings import (
 # repository, and running `choose` again must not quietly change what the app shows.
 MODEL_HALF_LIFE = 45     # days until a match's shots count half
 MODEL_ALPHA = 0.001      # how hard the weights are pulled towards 0
+
+# The first season only feeds the ratings: before it there is nothing to rate teams by.
+RATINGS_ONLY = LEARNING[0]
 
 REGRESSION_FIXED: dict[str, Any] = {"solver": "newton-cholesky", "tol": 1e-8, "max_iter": 1000}
 
@@ -156,6 +167,16 @@ class LeagueRatings:
     def from_json(data: Mapping[str, Any]) -> LeagueRatings:
         return LeagueRatings(date.fromisoformat(data["day"]), GoalsModel.from_json(data["goals"]),
                              {name: Ratings(**r) for name, r in data["shots"].items()}, data["history"])
+
+
+def ratings_day(today: date, newest_result: date) -> date:
+    """The day a refit works the ratings out for: today, or the day after the newest result if that
+    is later.
+
+    Ratings only use matches before their day. So with today alone, results from today would have
+    to wait for tomorrow's refit, and missing a round costs far more than counting its age from the
+    wrong day. The test does the same: for a Monday match it uses Sunday's results."""
+    return max(today, newest_result + timedelta(days=1))
 
 
 def rate_league(matches: Sequence[BacktestMatch], stats: Mapping[MatchKey, MatchStats], day: date) -> LeagueRatings:

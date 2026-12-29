@@ -113,6 +113,18 @@ def test_refit_without_files_explains(client, clock):
     assert r.status_code == 422 and "import_football_data" in r.json()["detail"]
 
 
+def test_a_failed_refit_names_the_league_and_keeps_every_fit(client, clock, models, tmp_path):
+    path = tmp_path / "data" / "2627" / "SP1.csv"
+    path.write_text(path.read_text() + "SP1,14/12/2026,Oros,Platas,1,0\n")     # tomorrow
+    clock.now += timedelta(hours=1)
+    r = client.post("/api/goal-models/refit")
+    assert r.status_code == 422
+    detail = r.json()["detail"]
+    assert detail.startswith("La Liga couldn't be refitted: 2627/SP1.csv has a result dated 14 Dec 2026 (Oros vs Platas)")
+    assert detail.endswith("All leagues keep what they had.")
+    assert ok(client.get("/api/goal-models")) == models
+
+
 def test_suggestion_and_settings_only_accept_current_teams(client, clock, tmp_path):
     write_season(tmp_path / "data", "2526", "E0", [REDS, "Relegated Rovers"], date(2025, 8, 16))
     write_season(tmp_path / "data", "2627", "E0", [REDS, BLUES, "Greens"], date(2026, 8, 15))
