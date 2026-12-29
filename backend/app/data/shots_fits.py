@@ -100,9 +100,9 @@ class ShotsModel:
             return f"the shots model's settings have changed since it was trained. Run `{TRAIN_COMMAND}` again"
         if stored is None:
             return "this league has no shot ratings yet. Refit the models"
-        missing = stored.ratings.missing_statistics
+        missing = ["shots on target" if name == "On target" else name.lower() for name in stored.ratings.missing_statistics]
         if missing:
-            return f"this league's files have no {' or '.join(name.lower() for name in missing)}"
+            return "this league's files have no " + " or ".join(filter(None, [", ".join(missing[:-1]), missing[-1]]))
         return None
 
     def new_matches(self, today: date) -> int:

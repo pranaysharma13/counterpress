@@ -25,6 +25,7 @@ from app.data.match_probabilities import (
     EventEstimate,
     LiveDetails,
     MatchProbability,
+    ModelKind,
     Source,
     event_estimates,
     match_probabilities,
@@ -41,9 +42,14 @@ class MarketDetailsOut(BaseModel):
 
 class ModelDetailsOut(BaseModel):
     league: str
+    kind: ModelKind                 # "goals" = the fallback, and `fallback` says why
     fitted_at: datetime
     data_through: date
     low_confidence: list[str]
+    ratings_for: date | None        # shots model only, like the next two
+    trained_at: datetime | None
+    trained_before: date | None     # trained on matches before this day
+    fallback: str | None
 
 
 class LiveScoreOut(BaseModel):
@@ -160,6 +166,11 @@ def _match_out(m: MatchProbability) -> MatchProbabilityOut:
             fitted_at=model.fitted_at,
             data_through=model.data_through,
             low_confidence=list(model.low_confidence),
+            kind=model.kind,
+            ratings_for=model.ratings_for,
+            trained_at=model.trained_at,
+            trained_before=model.trained_before,
+            fallback=model.fallback,
         ),
         league=m.mapping.league if m.mapping else None,
         model_home_team=m.mapping.home_team if m.mapping else None,
