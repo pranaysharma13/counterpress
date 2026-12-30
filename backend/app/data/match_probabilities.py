@@ -2,8 +2,13 @@
 
 For every uncertain match, in "auto" mode:
     1. market: a Market Check snapshot with a complete Pinnacle 1X2, however old (its age is shown);
-    2. model:  the fitted goals model, if the match is mapped to a league and two teams;
+    2. model:  the shots model (app/core/shots_model.py), if the match is mapped to a league and two
+               teams;
     3. none.
+While the shots model hasn't been trained, or a league has no shot ratings, "model" is the goals
+model on its own. The answer then says so and why: ModelDetails.fallback.
+
+The market comes first because it is still clearly more accurate than either model.
 The user can force market or model, or turn a match off. A forced source that isn't
 available counts as "none": silently switching would show numbers the user didn't ask for.
 
@@ -43,13 +48,18 @@ from app.core.probabilities import DEFAULT_EVENT_PROBABILITY, KickoffStatus, kic
 from app.data import live_scores, market_data
 from app.data.football_data import LEAGUES
 from app.data.goal_fits import StoredModel, stored_models
+from app.data.shots_fits import stored_shots_model
 from app.models import EventProbability, Match, MatchModel
 
 Choice = Literal["auto", "market", "model", "off"]
 Source = Literal["market", "model"]
+ModelKind = Literal["shots", "goals"]
 
 FIT_ERROR_WARNING = 0.01               # a gap of 1 percentage point between prices and table
 OLD_DATA = timedelta(days=30)          # model results older than this get a warning
+# Ratings are worked out for the day of the refit. For a match soon after, that hardly matters, but
+# over a summer break every team's past gets a lot older.
+RATINGS_TOO_EARLY = timedelta(days=14)
 
 
 @dataclass(frozen=True)
@@ -64,9 +74,14 @@ class MarketDetails:
 @dataclass(frozen=True)
 class ModelDetails:
     league: str
-    fitted_at: datetime
+    kind: ModelKind
+    fitted_at: datetime                # the refit
     data_through: date
     low_confidence: tuple[str, ...]
+    ratings_for: date | None = None    # these three are for the shots model only
+    trained_at: datetime | None = None
+    trained_before: date | None = None     # it learned from matches before this day
+    fallback: str | None = None        # why it's the goals model and not the shots model
 
 
 @dataclass(frozen=True)
@@ -110,6 +125,7 @@ class _Sources:
     def __init__(self, db: Session, now: datetime) -> None:
         self.db, self.now = db, now
         self.models = stored_models(db)
+        self.shots = stored_shots_model(db)
         self.definitions = market_data.cached_definitions(db) or {}
 
     def mapped_model(self, mapping: MatchModel | None) -> StoredModel | None:
@@ -169,7 +185,8 @@ class _Sources:
             )
         return None
 
-    def goals_model(self, out: MatchProbability) -> str | None:
+    def model(self, out: MatchProbability) -> str | None:
+        """Fill in the model source, or return why it isn't available."""
         mapping = out.mapping
         if mapping is None or mapping.league is None:
             return "no league and teams picked for the model"
@@ -180,20 +197,33 @@ class _Sources:
             return "the picked teams aren't in the league's current season"
         assert mapping.home_team is not None and mapping.away_team is not None  # mapped_model checked
         model = stored.model
-        try:
-            lam, mu = model.expected_goals(mapping.home_team, mapping.away_team)
-        except GoalsModelError as exc:
-            return str(exc)
-        out.source, out.lam, out.mu = "model", lam, mu
-        out.table = score_matrix(lam, mu, model.rho)
         low = tuple(t for t in (mapping.home_team, mapping.away_team) if model.low_confidence(t))
-        out.model = ModelDetails(mapping.league, stored.fitted_at, model.data_through, low)
+        problem = self.shots.problem(mapping.league)
+        if problem is None:
+            assert self.shots.weights is not None   # problem() checked
+            weights, rated = self.shots.weights, self.shots.ratings[mapping.league]
+            lam, mu = rated.ratings.expected_goals(weights.weights, mapping.home_team, mapping.away_team)
+            rho = rated.ratings.rho
+            out.model = ModelDetails(mapping.league, "shots", rated.fitted_at, rated.ratings.data_through, low,
+                                     rated.ratings.day, weights.trained_at, weights.month)
+            match_day = out.match.match_date if out.kickoff is None else out.kickoff.astimezone().date()
+            if match_day - rated.ratings.day > RATINGS_TOO_EARLY:
+                out.warnings.append("The ratings are for a day over 14 days before this match. Refit nearer the match.")
+        else:
+            try:
+                lam, mu = model.expected_goals(mapping.home_team, mapping.away_team)
+            except GoalsModelError as exc:
+                return str(exc)
+            rho = model.rho
+            out.model = ModelDetails(mapping.league, "goals", stored.fitted_at, model.data_through, low, fallback=problem)
+        out.source, out.lam, out.mu = "model", lam, mu
+        out.table = score_matrix(lam, mu, rho)
         if low:
             out.warnings.append(
                 f"Low confidence: few recent matches in this league for {' and '.join(low)}. "
                 "Ratings like that are pulled towards average, which can flatter newly promoted teams."
             )
-        if self.now.date() - model.data_through > OLD_DATA:
+        if self.now.date() - out.model.data_through > OLD_DATA:
             out.warnings.append("The model's results are over 30 days old. Import newer files and refit.")
         return None
 
@@ -264,7 +294,7 @@ def match_probability(sources: _Sources, match: Match, mapping: MatchModel | Non
     if choice in ("auto", "market"):
         no_market = sources.market(out)
     if choice in ("auto", "model") and out.source is None:
-        no_model = sources.goals_model(out)
+        no_model = sources.model(out)
     if out.source is None:
         if choice == "market":
             out.reason = f"Market was picked, but {no_market}"

@@ -90,11 +90,11 @@ def library_version() -> str:
 
 def build_rows(leagues: Leagues, half_lives: Collection[int], data_dir: Path, workers: int) -> Rows:
     """Every match after the first season, with everything known before it."""
-    seasons = sorted({m.season for matches in leagues.values() for m in matches})
-    rated = [s for s in seasons if s != RATINGS_ONLY]
+    rated = sorted({m.season for matches in leagues.values() for m in matches} - {RATINGS_ONLY})
     jobs: dict[Hashable, tuple[Callable, tuple]] = {}
     for league, matches in leagues.items():
-        stats = load_match_stats(league, seasons, data_dir)
+        # The league's own seasons: one that hasn't kicked off yet has no file for the newest.
+        stats = load_match_stats(league, sorted({m.season for m in matches}), data_dir)
         # The slowest first, so no core is left alone with a long job at the end.
         for h in half_lives:
             jobs[(h, league)] = (run_shot_ratings, (matches, stats, rated, h))

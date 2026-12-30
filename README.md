@@ -19,7 +19,7 @@
 
   You get a recommended stake per candidate, before/after numbers for every scenario, what the hedge costs on average (with probabilities), and a button that records a hedge on the Bet Slip.
 - **Probabilities**: where each match's score probabilities come from is always shown, and you can change it.
-  - *Market*: worked back from Pinnacle's odds, if you've fetched them on the Markets tab. Otherwise *Model*: a Dixon-Coles goals model fitted on past results, once you've matched your team names to the league's.
+  - *Market*: worked back from Pinnacle's odds, if you've fetched them on the Markets tab. Otherwise *Model*: a regression on past goals and shots, once you've matched your team names to the league's. Next to each match, the page says which model was used, when it was trained and up to which results.
   - Custom events use your own estimate, 50% until you change it.
   - If any match has no source, the page names it and hides every probability number.
 - **In-play**: once a match has kicked off, enter the current score and minute on the Exposure or Hedge page.
@@ -87,9 +87,10 @@ Both are solved with SciPy's `linprog` (HiGHS). Candidates are included in the s
 
 ### Probabilities: from goals to dollars
 
-Both sources end in the same thing: a table with the probability of every score from 0-0 to 10-10. It is built from the goals each side is expected to score, $\lambda$ (home) and $\mu$ (away), as two Poisson distributions. The **Dixon-Coles** correction $\rho$ then adjusts 0-0, 1-0, 0-1 and 1-1, which plain Poisson gets slightly wrong. $\rho$ is limited so that no cell can go negative, and the small probability of scores above 10 is shared out over the table.
+Every source ends in the same thing: a table with the probability of every score from 0-0 to 10-10. It is built from the goals each side is expected to score, $\lambda$ (home) and $\mu$ (away), as two Poisson distributions. The **Dixon-Coles** correction $\rho$ then adjusts 0-0, 1-0, 0-1 and 1-1, which plain Poisson gets slightly wrong. $\rho$ is limited so that no cell can go negative, and the small probability of scores above 10 is shared out over the table.
 
-- **Goals model** (one per league):
+- **Model:** the [regression with shots](#machine-learning-do-shots-say-more-than-goals), which works out $\lambda$ and $\mu$ from past goals, shots, shots on target and corners. Until you've trained it, or for a league without shots in its files, the goals model below is used on its own, and the page says so next to the match.
+- **Goals model** (one per league). It is the fallback, the main input of the regression, and the source of $\rho$ for all three:
 
   $$\log \lambda = c + \text{home} + \text{attack}_{h} - \text{defence}_{a}, \qquad \log \mu = c + \text{attack}_{a} - \text{defence}_{h}$$
 
@@ -98,7 +99,9 @@ Both sources end in the same thing: a table with the probability of every score 
 
 A scenario's probability is the sum of its scores' probabilities in each match, multiplied across matches and custom events. **That treats them as independent**, which is a simplification, above all for an event in one of the same matches ("Smith to score" is likelier when their team scores three). Expected P/L is each scenario's P/L times its probability, added up.
 
-Both sources describe a match *before* kick-off, so a match that has started needs a live score (below). The kick-off time comes from the linked OddsPapi fixture. Without one, a match dated before today (your computer's date) counts as started, and a match dated today is allowed with a warning.
+The market comes first when it's available, because it is still clearly more accurate than the model ([results](#machine-learning-results)).
+
+All of these describe a match *before* kick-off, so a match that has started needs a live score (below). The kick-off time comes from the linked OddsPapi fixture. Without one, a match dated before today (your computer's date) counts as started, and a match dated today is allowed with a warning.
 
 ### In-play: the goals still to come
 
@@ -115,6 +118,7 @@ For example, with $\lambda = 1.6$, $\mu = 1.2$ and a share of 45%, a team leadin
 **Limits**
 - It knows the score and the clock, nothing else. After a red card, set the match to Off.
 - Even with the adjustment, leading teams may still be somewhat overrated.
+- The regression with shots was tested before kick-off only. Together with the in-play adjustment it hasn't been tested: the exam approved the adjustment with the goals model and with Pinnacle's odds.
 - It covers 90 minutes plus added time, not extra time.
 - The minute doesn't tick on by itself, because a goal may have gone in since you entered it.
 - Only odds fetched before kick-off are used, and none are fetched after it. If the kick-off is moved to a later time, a live score you entered is ignored.
@@ -187,7 +191,7 @@ On both markets, the 95% interval of the model's difference from the guess, and 
 
 ### Machine learning: do shots say more than goals?
 
-Goals are rare, so luck blurs any rating based on them. Teams have many more shots, so shots may show sooner how strong a team is. `python -m scripts.ml` asks whether shots, shots on target and corners predict goals better than past scores alone. It passed its test on real matches (see [the results](#machine-learning-results)), but the app doesn't use it yet.
+Goals are rare, so luck blurs any rating based on them. Teams have many more shots, so shots may show sooner how strong a team is. `python -m scripts.ml` asks whether shots, shots on target and corners predict goals better than past scores alone. It passed its test on real matches (see [the results](#machine-learning-results)), so it is what the app uses as its "Model".
 
 **Shot ratings.** Each number is divided by its league's average for that season so far, home and away teams separately, so 1.2 means "20% more than usual" however a file counts shots. Then every team gets an attack and a defence rating per statistic, fitted like the goals model but without the Dixon-Coles correction. The belief about teams is the goals model's too (average, give or take about a third). How strongly ratings are pulled towards average also depends on how noisy a statistic is, which is measured: fit once, see how far the matches scatter around the fit, divide every match's weight by that, and fit again.
 
@@ -206,6 +210,12 @@ Their expected goals go through the same score table as the goals model's, with 
 - **`choose` builds, `test` judges.** `choose` tries 38 settings on 2019/20 to 2024/25 and never opens a later file. It picks by match-result plus over/under 2.5 log loss, and takes boosting only if it is clearly better than the regression. Its scores are flattering, because the same matches pick the model and score it.
 - **The rule was fixed in advance.** On 2025/26 and later, switch from the goals model only if (a) the whole 95% interval of the match-result log loss difference is below 0, and (b) over/under 2.5 isn't clearly worse, meaning its whole interval isn't above 0.
 - **The test is locked.** It saves its settings, scikit-learn's version included, before it scores anything, and refuses to run again with different ones unless you add `--different-settings`, which stays on record. It also saves its last match, and a rerun never goes past it. Otherwise every rerun would be another look at a growing test. A run that crashes costs nothing: the next one scores the same matches.
+
+**In the app.** The app calls the same functions as the test. A test trains and refits the app on made-up files as they were before several match days, and requires the same expected goals and score tables as the test's to 9 decimals. Two things are stored in the local database, and never committed:
+- **Weights** say how much each input counts. `python -m scripts.train_ml` learns them once a month, on matches before the first of the month.
+- **Ratings** say how strong each team is now. Every refit works them out again, for the day of the refit or for the day after the league's newest result, whichever is later. So results from today count at once, just as the test uses Sunday's results for a Monday match.
+
+If anything fails, nothing that was stored changes.
 
 #### Machine learning results
 
@@ -233,13 +243,15 @@ The first two differences use all 2,496 matches. The log losses, and the differe
 - **How it was chosen:** the best of 38 settings on 10,707 matches. Boosting was clearly worse than the regression: +0.0029 (+0.0013 to +0.0044) on both log losses added up. These scores are flattering, because the same matches picked the models.
 
 **What these results don't show**
-- **The app doesn't use this model yet.** It passed, but it still has to be built in.
+- **Only forecasts from before kick-off were tested.** Used in play, together with the adjustment for who is ahead, the model hasn't been tested.
 - **The test seasons weren't fully untouched**, as explained under Limits below.
 - **These matches are now used up.** A fair test of the next change needs later ones.
 
 **Limits**
 - About one and a half seasons are few matches, so how big the gain is stays uncertain. That's what the wide intervals say.
 - The test seasons weren't fully untouched. The backtest had already scored the goals model on them, and their average numbers of shots had been looked at. No model that uses shots had been scored on them.
+- The test rates teams again before every match day and trains again every month. The app is only as current as your last import, refit and training, so real use will be a little worse. Missing a round of results costs far more than a refit that is a few days old. If a match is more than 14 days after the day the ratings are for, the page says so.
+- A newly promoted team can't be picked until its first match is in the files. The test did predict those first matches, counting the team as average.
 - Dividing by a season's average fixes the level, not the meaning. If a season didn't count blocked shots, its ratings still measure something slightly different.
 
 ## Tech stack
@@ -271,6 +283,7 @@ backend/
       second_half.py  goals after half-time by half-time state (a measurement)
       match_stats.py  gaps and odd values in the files' match statistics
       shot_ratings.py  team ratings from shots, shots on target and corners
+      shots_model.py  the model the app uses: its inputs, one day's ratings, its prediction
       ml_model.py     machine-learning models of goals, retrained month by month
       ml_report.py    chooses between them, and the rule for switching
     data/          the OddsPapi client (the only code that talks to it) and its caching,
@@ -279,7 +292,8 @@ backend/
     api/           thin FastAPI routes (bet slip, exposure, optimizer, markets, probabilities, model lab, calculator)
     models.py      SQLAlchemy tables: matches, bets, legs (money in cents), OddsPapi cache,
                    fitted models, probability settings, live scores
-  scripts/         import_football_data.py, fit_models.py, backtest.py, check_match_stats.py, ml.py,
+  scripts/         import_football_data.py, train_ml.py, fit_models.py, backtest.py,
+                   check_match_stats.py, ml.py,
                    and capture_oddspapi.py (a one-off sample capture; its output is git-ignored)
   tests/           pytest + Hypothesis
 frontend/
@@ -345,7 +359,7 @@ The key stays on the server: only the backend calls OddsPapi, the browser never 
 
 ### Match data for score probabilities
 
-The goals model is fitted on historical results from [Football-Data.co.uk](https://www.football-data.co.uk): the Premier League, La Liga, Serie A, Bundesliga and Ligue 1, last 10 seasons. Their terms make the data available to private individuals for league match prediction, not for commercial use. So you download the files yourself, by hand, and they are never committed (`backend/data/football_data/` is git-ignored). Counterpress has no downloader for their site.
+The models learn from historical results and match statistics from [Football-Data.co.uk](https://www.football-data.co.uk): the Premier League, La Liga, Serie A, Bundesliga and Ligue 1, last 10 seasons. Their terms make the data available to private individuals for league match prediction, not for commercial use. So you download the files yourself, by hand, and they are never committed (`backend/data/football_data/` is git-ignored). Counterpress has no downloader for their site.
 
 1. On each country's page ([England](https://www.football-data.co.uk/englandm.php), [Spain](https://www.football-data.co.uk/spainm.php), [Italy](https://www.football-data.co.uk/italym.php), [Germany](https://www.football-data.co.uk/germanym.php), [France](https://www.football-data.co.uk/francem.php)), click the top-division link under each season you want, and save the files in the repo root (the folder containing `backend/` and `frontend/`). Your browser names repeats `E0 (1).csv`, `E0 (2).csv` and so on; that's fine. `.csv` files in the repo root are git-ignored.
 2. Import them (no network requests; the season is read from the match dates, not the file name):
@@ -359,13 +373,23 @@ The goals model is fitted on historical results from [Football-Data.co.uk](https
 
    It looks only at the top level of the repo root, not subfolders; use `--source DIR` for another folder. `--move` deletes only files imported in that run, never skipped ones. It copies each file to `backend/data/football_data/<season>/<league>.csv`, explains every file it skips, and lists which of the 50 league/season files are still missing. Import again whenever you download a newer copy of the current season.
 
-3. Fit the model (or use the **Fit the model** / **Refit** button on the Exposure and Hedge pages). It takes a few seconds. Do it again after each import:
+3. Train the model, **once a month**. It takes a few minutes on a recent laptop, using most of its cores, and refits at the end:
+
+   ```bash
+   python -m scripts.train_ml
+   ```
+
+   It needs every season from 2017/18 on in all five leagues, like the test did. Only the newest season may still be missing for a league that hasn't started. The Exposure and Hedge pages remind you when training is due, but only if there are new matches from before this month to learn from. They count those at the last refit.
+
+4. Refit after **every import** in between (or use the **Refit** button on the Exposure and Hedge pages). It takes a few seconds:
 
    ```bash
    python -m scripts.fit_models
    ```
 
-The app reads only dates, teams, and full-time and half-time goals. The odds are read only by the backtest and the machine-learning commands, and the match statistics only by those and the data check below. Football-Data has no Champions League files, so Champions League matches use prices from the Markets tab only.
+   This rates the teams with the newest results and leaves the weights alone. It works without step 3 too, and then the app uses the goals model. If one league's file can't be used, for example because a result is dated in the future, the message names it and all leagues keep what they had.
+
+For this, only dates, teams, goals, shots, shots on target and corners are read. The odds are read only by the backtest and by `scripts.ml`. Football-Data has no Champions League files, so Champions League matches use prices from the Markets tab only.
 
 ### Backtest (optional)
 
@@ -389,13 +413,13 @@ To see how complete the match statistics in the files are (shots, corners, cards
 python -m scripts.check_match_stats   # counts gaps and odd values, compares seasons; prints, saves nothing
 ```
 
-It never looks at goals from 2025/26 on, because those seasons are kept for testing a later machine-learning model.
+It never looks at goals from 2025/26 on, because those seasons were kept for the machine-learning test.
 
 `tune` and `exam` use most of your processor's cores and should take a few minutes at most. The results appear on the Model Lab tab. They hold totals only (no matches, odds or team ratings) and stay in `backend/data/backtest_results.json`, which is git-ignored. After importing newer results you can run `exam` again with the same settings to extend the newer seasons. The backtest never changes the app's own settings.
 
-### Machine-learning model (optional)
+### Machine-learning test (optional)
 
-Needs the same files as the backtest, and `test` also needs those from 2025/26 on. From `backend/`:
+This is how the model was chosen and tested. Using it in the app doesn't need these commands, and they change nothing in the app. They need the same files as the backtest, and `test` also those from 2025/26 on. From `backend/`:
 
 ```bash
 python -m scripts.ml choose   # tries 38 settings on 2019/20 to 2024/25 and saves the best model's settings
@@ -407,7 +431,7 @@ python -m scripts.ml test     # scores that model ONCE on 2025/26 and later
 ## Tests
 
 ```bash
-cd backend && pytest                       # about 700 tests, including property-based tests
+cd backend && pytest                       # about 750 tests, including property-based tests
 cd frontend && npx tsc -b && npm run lint  # type-check and lint
 ```
 
@@ -417,13 +441,12 @@ The testing approach is to **check clever code against a brute-force version of 
 - **Optimizer:** the LP is cross-checked against the closed-form hedge calculator. For one bet against its exact opposite, "Protect me" must equal the full hedge and "Guarantee at least" must equal `hedge_for_floor`, to the cent. A property test also checks that the LP's worst case is never beaten by a grid search over stakes in \$0.50 steps.
 - **Probabilities:** the goals model is fitted on simulated seasons with known strengths and must recover them, and its gradient is checked against finite differences. The market solver must recover the expected goals that generated its input. Scenario probabilities must sum to 1, and expected P/L must match a brute-force sum over raw scores, before kick-off and from a live score. No real results are used in any test.
 - **Backtest:** rewriting every result from a given day on must not change any prediction up to and including that day. On simulated leagues, the true probabilities must beat the model and the model must beat the naive guess. Bootstrap intervals are compared with redrawing the weeks one by one. In a simulated league where leading teams score 0.8 times as much after half-time, the measurement must find about 0.8, and about 1 where the score has no effect.
-- **Machine learning:** in simulated leagues where shots reveal how strong a team is, the regression with shots must clearly beat the one without, and where shots are only a habit it must not. Rewriting every goal and statistic from a given day on must not change any forecast up to and including that day, and multiplying a season's shots by a constant must change nothing at all. The rule and the lock are tested in every combination, and a test that crashes must be able to finish on the same matches.
+- **Machine learning:** in simulated leagues where shots reveal how strong a team is, the regression with shots must clearly beat the one without, and where shots are only a habit it must not. Rewriting every goal and statistic from a given day on must not change any forecast up to and including that day, and multiplying a season's shots by a constant must change nothing at all. The rule and the lock are tested in every combination, and a test that crashes must be able to finish on the same matches. The app's forecasts must equal the test's to 9 decimals, including for a promoted team, a match without statistics in the history, the first days of a season and the first day of a month. A refit or training that fails halfway must leave every stored number as it was.
 - **No network in tests:** the OddsPapi client takes the function that performs HTTP requests as a parameter, so tests pass in a fake. That also lets them check that a fake API key never appears in any response or log line, even when an error message contains the full URL.
 - **No silent changes:** a golden-file test pins the exposure output to what it was before the optimizer refactor (the newer `probability` block is left out of the comparison).
 
 ## Roadmap
 
-- **Machine-learning model in the app:** the regression with shots passed its test (see [the results](#machine-learning-results)). Next, the app offers its probabilities in place of the goals model's.
 - **Hedge timing:** reinforcement learning to explore *when* to hedge during a match, not just how much.
 
 ## Disclaimer

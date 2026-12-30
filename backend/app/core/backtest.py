@@ -2,8 +2,8 @@
 
 WALK FORWARD. For each match date, everything is worked out from matches strictly before that
 date, and then that date's matches are predicted. That goes for the goals model, the share of
-goals before half-time, and the simple baselines. `walk_forward` is the only place that decides
-what "earlier" means, and every forecast here gets its past from it.
+goals before half-time, and the simple baselines. `matches_before` is the only place that decides
+what "earlier" means: every forecast here gets its past from it, and so does the app.
 
 THE SEASONS HAVE FIXED JOBS, so no result can be used twice:
     learning   only ever "earlier matches", never scored
@@ -176,12 +176,17 @@ def _by_day(m: BacktestMatch) -> tuple[date, str, str]:
     return m.result.day, m.result.home, m.result.away
 
 
-def walk_forward(matches: Sequence[BacktestMatch], seasons: Collection[str]) -> Iterator[MatchDay]:
+def matches_before(matches: Sequence[BacktestMatch], day: date) -> list[BacktestMatch]:
+    """What was known before `day`, oldest first."""
     ordered = sorted(matches, key=_by_day)
-    days = [m.result.day for m in ordered]
+    # bisect_left: the first match ON this day, so nothing from the same day gets in.
+    return ordered[:bisect_left(ordered, day, key=lambda m: m.result.day)]
+
+
+def walk_forward(matches: Sequence[BacktestMatch], seasons: Collection[str]) -> Iterator[MatchDay]:
+    ordered = sorted(matches, key=_by_day)    # once here, so that sorting it again every day is quick
     for day, group in groupby(scored_matches(matches, seasons), key=lambda m: m.result.day):
-        # bisect_left: the first match ON this day, so nothing from the same day gets in.
-        yield MatchDay(day, ordered[:bisect_left(days, day)], list(group))
+        yield MatchDay(day, matches_before(ordered, day), list(group))
 
 
 # ---------------------------------------------------------------------------
@@ -211,13 +216,17 @@ def expected_goals(model: GoalsModel, home: str, away: str) -> tuple[float, floa
     )
 
 
+def model_for_day(earlier: Sequence[BacktestMatch], day: date, settings: Settings) -> GoalsModel:
+    """as_of: how much a past match counts depends on its age on THIS day."""
+    return fit_goals_model([m.result for m in earlier], settings.xi, settings.prior_sd, as_of=day)
+
+
 def run_model(matches: Sequence[BacktestMatch], seasons: Collection[str], settings: Settings) -> ModelRun:
     rates: list[tuple[float, float, float]] = []
     tables: list[np.ndarray] = []
     for d in walk_forward(matches, seasons):
-        # as_of: how much a past match counts depends on its age on THIS day.
         try:
-            model = fit_goals_model([m.result for m in d.earlier], settings.xi, settings.prior_sd, as_of=d.day)
+            model = model_for_day(d.earlier, d.day, settings)
         except GoalsModelError as exc:    # one of thousands of fits: say which
             raise GoalsModelError(f"Predicting {d.day}, {d.today[0].result.home}'s league: {exc}") from exc
         for m in d.today:
@@ -247,6 +256,17 @@ def half_time_lead(half_time: tuple[int, int]) -> int:
     return max(-MAX_HALF_TIME_LEAD, min(MAX_HALF_TIME_LEAD, half_time[0] - half_time[1]))
 
 
+def weighted_matches(earlier: Sequence[BacktestMatch], day: date) -> dict[str, float]:
+    """How much history each team has on `day`, always with the BASELINE decay. Teams that never
+    played before aren't listed."""
+    weights: dict[str, float] = {}
+    for m in earlier:
+        weight = math.exp(-BASELINE.xi * (day - m.result.day).days)
+        for team in (m.result.home, m.result.away):
+            weights[team] = weights.get(team, 0.0) + weight
+    return weights
+
+
 def run_history(matches: Sequence[BacktestMatch], seasons: Collection[str]) -> HistoryRun:
     rows: dict[str, list] = defaultdict(list)
     for d in walk_forward(matches, seasons):
@@ -254,15 +274,12 @@ def run_history(matches: Sequence[BacktestMatch], seasons: Collection[str]) -> H
         # One extra match per outcome in every group: a comeback from three down may never have
         # happened yet, but it isn't impossible.
         by_lead = {lead: np.ones(3) for lead in range(-MAX_HALF_TIME_LEAD, MAX_HALF_TIME_LEAD + 1)}
-        weights: dict[str, float] = defaultdict(float)
         for m in d.earlier:
             naive[m.outcome] += 1
             naive[3] += m.is_over
             if m.half_time is not None:
                 by_lead[half_time_lead(m.half_time)][m.outcome] += 1
-            weight = math.exp(-BASELINE.xi * (d.day - m.result.day).days)
-            weights[m.result.home] += weight
-            weights[m.result.away] += weight
+        weights = weighted_matches(d.earlier, d.day)
         naive /= max(1, len(d.earlier))
         share = measure_first_half_share(m.result for m in d.earlier)
         for m in d.today:

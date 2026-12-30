@@ -3,10 +3,12 @@ import { apiCall } from '../../api'
 import type { EventProbability, GoalModels, MatchProbability, ProbabilityBlock, SourceChoice } from '../../api'
 import { useResource } from '../../useResource'
 import { shortDate } from '../markets/marketsText'
-import { CHOICE_LABELS, day, describeSource, missingLines } from './probabilityText'
+import { CHOICE_LABELS, describeSource, missingLines } from './probabilityText'
 import LiveScoreForm from './LiveScoreForm'
 import { whenText } from './liveText'
+import ModelStatus from './ModelStatus'
 import TeamPicker from './TeamPicker'
+import WithCode from './WithCode'
 
 interface Props {
   block: ProbabilityBlock
@@ -40,10 +42,10 @@ export default function ProbabilityPanel({ block, onChanged }: Props) {
     <section className="card wide probability-panel">
       <h2>{block.in_play ? 'In-play probabilities' : 'Pre-match probabilities'}</h2>
       <p className="hint">
-        How likely each final score is, from Pinnacle&apos;s pre-match odds or from a goals model. Once a match has
-        started, enter the score and minute: they&apos;re then used for the goals still to come. Matches and custom
-        events are treated as independent of each other, which is a simplification, above all for an event on the same
-        match.
+        How likely each final score is, from Pinnacle&apos;s pre-match odds or from a model of past goals and shots.
+        Once a match has started, enter the score and minute: they&apos;re then used for the goals still to come. Matches
+        and custom events are treated as independent of each other, which is a simplification, above all for an event on
+        the same match.
       </p>
 
       {!block.available && (
@@ -74,6 +76,8 @@ export default function ProbabilityPanel({ block, onChanged }: Props) {
           <strong>In-play numbers are adjusted for who is ahead:</strong> teams that are behind usually score a little more
           than normal, and level or leading teams a little less. This was measured at half-time only, so other minutes are
           an assumption. Leading teams may still be somewhat overrated.
+          {block.matches.some((m) => m.live && m.model?.kind === 'shots') &&
+            ' The shots model was tested before kick-off only, not together with this adjustment.'}
         </p>
       )}
 
@@ -87,13 +91,8 @@ export default function ProbabilityPanel({ block, onChanged }: Props) {
         ))}
       </ul>
 
-      <div className="form-actions">
-        <span className="muted">
-          {models.error ??
-            (fitted.length === 0
-              ? 'Goals model: not fitted yet. Import the match data (see the README), then fit it.'
-              : `Goals model: ${fitted.map((m) => `${m.name} fitted ${day(m.fitted_at)} on results to ${day(m.data_through)}`).join('; ')}.`)}
-        </span>
+      <div className="form-actions model-actions">
+        {models.error ? <p className="muted">{models.error}</p> : models.data && <ModelStatus models={models.data} />}
         <span className="spacer" />
         <button type="button" className="secondary" onClick={refit} disabled={refitting}>
           {refitting ? 'Fitting…' : fitted.length === 0 ? 'Fit the model' : 'Refit'}
@@ -208,6 +207,11 @@ function MatchRow({ m, models, leagueName, onChanged }: MatchRowProps) {
           {m.league ? 'Change teams' : 'Pick teams'}
         </button>
       </div>
+      {m.model?.fallback && (
+        <p className="probability-warning">
+          <span aria-hidden="true">⚠</span> Using the goals model: <WithCode text={m.model.fallback} />.
+        </p>
+      )}
       {m.warnings.map((w) => (
         <p key={w} className="probability-warning">
           <span aria-hidden="true">⚠</span> {w}

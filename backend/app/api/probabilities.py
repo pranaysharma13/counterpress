@@ -16,14 +16,15 @@ from sqlalchemy.orm import Session
 
 from app.api.common import clean_text, get_now, load_all_bets, portfolio_bet
 from app.api.probability_block import ProbabilityOut, sources_out
-from app.core.goals_model import MIN_WEIGHTED_MATCHES, GoalsModelError
+from app.core.goals_model import MIN_WEIGHTED_MATCHES
 from app.core.in_play import DEFAULT_ADDED_TIME, MAX_ADDED_TIME, LiveScoreError, Phase
 from app.core.portfolio import MAX_GOALS, event_key, find_custom_events, open_bets_with_results
 from app.core.team_names import suggest_match
 from app.data import live_scores
 from app.data.football_data import DATA_DIR, LEAGUES, FootballDataError
-from app.data.goal_fits import StoredModel, fit_leagues, stored_models
+from app.data.goal_fits import RefitError, fit_leagues, local_date, stored_models
 from app.data.match_probabilities import Choice, event_estimates, match_probabilities
+from app.data.shots_fits import stored_shots_model
 from app.db import get_db
 from app.models import EventProbability, Match, MatchModel
 
@@ -48,10 +49,23 @@ class GoalModelOut(BaseModel):
     data_through: date
     match_count: int
     teams: list[TeamOut]        # current season only
+    ratings_for: date | None    # the day the shots model's ratings are for
+    fallback: str | None        # why this league uses the goals model instead of the shots model
+
+
+class TrainingOut(BaseModel):
+    """The last training of the shots model."""
+
+    trained_at: datetime
+    trained_before: date        # on matches before this day
+    match_count: int
+    last_match: date
+    new_matches: int            # above 0: training again is due, and this many are new
 
 
 class GoalModelsOut(BaseModel):
     models: list[GoalModelOut]
+    training: TrainingOut | None    # null: never trained
     not_fitted: list[str]       # league names without a fit
     min_weighted_matches: float
 
@@ -102,7 +116,9 @@ class EventProbabilityIn(BaseModel):
     probability: float | None = Field(ge=0, le=1)   # null = back to the 50% default
 
 
-def _models_out(models: dict[str, StoredModel]) -> GoalModelsOut:
+def _models_out(db: Session, now: datetime) -> GoalModelsOut:
+    models, shots = stored_models(db), stored_shots_model(db)
+    w = shots.weights
     return GoalModelsOut(
         models=[
             GoalModelOut(
@@ -113,9 +129,15 @@ def _models_out(models: dict[str, StoredModel]) -> GoalModelsOut:
                 data_through=m.data_through,
                 match_count=m.model.match_count,
                 teams=[TeamOut(name=t, low_confidence=m.model.low_confidence(t)) for t in m.teams],
+                ratings_for=shots.ratings[code].ratings.day if code in shots.ratings else None,
+                fallback=shots.problem(code),
             )
             for code, m in models.items()
         ],
+        training=None if w is None else TrainingOut(
+            trained_at=w.trained_at, trained_before=w.month, match_count=w.match_count, last_match=w.last_match,
+            new_matches=shots.new_matches(local_date(now)),
+        ),
         not_fitted=[name for code, name in LEAGUES.items() if code not in models],
         min_weighted_matches=MIN_WEIGHTED_MATCHES,
     )
@@ -129,16 +151,20 @@ def _match(db: Session, match_id: int) -> Match:
 
 
 @router.get("/goal-models", response_model=GoalModelsOut)
-def list_models(db: Session = Depends(get_db)) -> GoalModelsOut:
-    return _models_out(stored_models(db))
+def list_models(db: Session = Depends(get_db), now: datetime = Depends(get_now)) -> GoalModelsOut:
+    return _models_out(db, now)
 
 
 @router.post("/goal-models/refit", response_model=GoalModelsOut)
 def refit(db: Session = Depends(get_db), now: datetime = Depends(get_now), data_dir: Path = Depends(get_data_dir)) -> GoalModelsOut:
-    """Fit every league again from the imported CSVs (a few seconds, no downloads)."""
+    """Rate every league's teams again from the imported CSVs (a few seconds, no downloads). The
+    shots model's weights stay: they only change with `python -m scripts.train_ml`."""
     try:
-        return _models_out(fit_leagues(db, now, data_dir))
-    except (FootballDataError, GoalsModelError) as exc:
+        fit_leagues(db, now, data_dir)
+        return _models_out(db, now)
+    except RefitError as exc:
+        raise HTTPException(status_code=422, detail=f"{exc} All leagues keep what they had.") from exc
+    except FootballDataError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 

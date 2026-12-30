@@ -111,7 +111,7 @@ def test_a_failed_refit_keeps_the_old_models(tmp_path, db):
     goal_fits.fit_leagues(db, NOW, data)
     bad = write_season(data, "2627", "I1", ["Rossi", "Neri"], date(2026, 8, 15))
     bad.write_text("Div,Date\nI1,nonsense\n")
-    with pytest.raises(FootballDataError):
+    with pytest.raises(goal_fits.RefitError, match="Serie A couldn't be refitted: 2627/I1.csv has no HomeTeam"):
         goal_fits.fit_leagues(db, NOW + timedelta(days=1), data)
     assert goal_fits.stored_models(db)["E0"].fitted_at == NOW
 
@@ -134,13 +134,19 @@ def test_fit_models_command(tmp_path, monkeypatch, capsys):
     assert fit_models.main() == 0
     out = capsys.readouterr().out
     assert "Bundesliga" in out and "12 matches" in out and "Premier League   no files imported" in out
+    assert "hasn't been trained yet. Run `python -m scripts.train_ml`" in out
+
+    (data / "2627" / "D1.csv").write_text("Div,Date\nD1,nonsense\n")
+    assert fit_models.main() == 1
+    assert "Nothing was changed. Bundesliga couldn't be refitted: 2627/D1.csv" in capsys.readouterr().out
     engine.dispose()
 
 
 def test_an_existing_database_gains_the_new_tables_and_keeps_its_data(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
     create_tables(engine)
-    new = ["match_models", "event_probabilities", "goal_models", "oddspapi_kickoffs"]
+    new = ["match_models", "event_probabilities", "goal_models", "oddspapi_kickoffs",
+           "shots_model_weights", "shots_model_ratings"]
     with engine.begin() as c:   # back to how the database looked before this change
         for table in new:
             c.execute(text(f"DROP TABLE {table}"))

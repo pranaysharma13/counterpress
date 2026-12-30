@@ -42,6 +42,7 @@ class LeagueData:
     matches: tuple[MatchResult, ...]
     current_season: str                 # the newest season with a file, e.g. "2627"
     current_teams: tuple[str, ...]      # teams in that file
+    seasons: tuple[str, ...]            # each match's season, in the order of `matches`
 
 
 def decode(content: bytes) -> str:
@@ -114,4 +115,5 @@ def load_league(league: str, data_dir: Path = DATA_DIR) -> LeagueData | None:
         matches=tuple(m for _, matches in seasons for m in matches),
         current_season=code,
         current_teams=tuple(sorted({t for m in newest for t in (m.home, m.away)})),
+        seasons=tuple(code for code, matches in seasons for _ in matches),
     )

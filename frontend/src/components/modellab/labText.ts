@@ -173,11 +173,11 @@ export function sameSettings(a: ModelSettings, b: ModelSettings): boolean {
 export function tuningSentence(t: TuningResults, app: ModelSettings): string {
   const original = settingsText(t.today)
   if (t.picked_today) {
-    const now = sameSettings(app, t.today) ? 'The app still uses them.' : `The app now uses ${settingsText(app)}.`
+    const now = sameSettings(app, t.today) ? 'The app’s goals model still uses them.' : `The app’s goals model now uses ${settingsText(app)}.`
     return `The original settings (${original}) scored best of the ${t.grid.length} tried. ${now}`
   }
   const now = sameSettings(app, t.today)
-    ? `The app still uses the original settings: ${original}.`
+    ? `The app’s goals model still uses the original settings: ${original}.`
     : sameSettings(app, t.best)
       ? `The app now uses these. The original settings were ${original}.`
       : `The app now uses ${settingsText(app)}. The original settings were ${original}.`

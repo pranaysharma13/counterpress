@@ -20,7 +20,7 @@ from app.core.implied_goals import table_probabilities
 from app.core.match_stats import STATS
 from app.core.shot_ratings import MatchKey, MatchStats
 from app.data.backtest_data import ODDS_COLUMNS
-from app.data.football_data import LEAGUES
+from app.data.football_data import LEAGUES, parse_match_date
 
 FIRST_HALF_SHARE = 0.45
 # Per statistic: an average home and away team's number, and how strongly it follows a team's strength.
@@ -151,3 +151,15 @@ def write_files(folder, seasons: Sequence[str], teams: int = 6, seed: int = 0, m
             path = folder / season / f"{league}.csv"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("\n".join([",".join(rows[0]), *(",".join(r.values()) for r in rows)]) + "\n")
+
+
+def cut_files(source, target, before: date) -> None:
+    """The files as they were on the morning of `before`: later rows aren't there yet, and neither
+    is the file of a season that hasn't begun."""
+    for path in source.glob("*/*.csv"):
+        header, *rows = path.read_text().splitlines()
+        rows = [r for r in rows if parse_match_date(r.split(",")[0]) < before]
+        if rows:
+            new = target / path.parent.name / path.name
+            new.parent.mkdir(parents=True, exist_ok=True)
+            new.write_text("\n".join([header, *rows]) + "\n")
